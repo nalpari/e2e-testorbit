@@ -37,3 +37,8 @@ src-tauri/bin/
 # Next.js 빌드 결과물과 자동 생성 타입 파일
 /.next/
 next-env.d.ts
+
+# PocketBase 실행 파일과 데이터는 각자 PC에만 둔다
+pocketbase/pocketbase.exe
+pocketbase/pb_data/
+pocketbase/*.zip
