@@ -42,10 +42,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const user = useAuthUser()
   const [pbOffline, setPbOffline] = useState(false)
 
-  // 로그아웃(다른 탭 포함)하거나 토큰이 거절돼 회원이 없어지면 로그인 화면으로
+  // 로그아웃(다른 탭 포함)하거나 토큰이 거절돼 회원이 없어지면 로그인 화면으로.
+  // 돌아갈 주소(next)는 붙이지 않는다: 다시 로그인하면 프로젝트 목록부터 (사용자 결정 2026-12-18)
   useEffect(() => {
-    if (!user) router.replace(`/login?next=${encodeURIComponent(pathname)}`)
-  }, [user, router, pathname])
+    if (!user) router.replace('/login')
+  }, [user, router])
 
   // 화면을 열 때 PocketBase에 토큰을 한 번 확인한다. Next 서버의 쿠키 검사는 만료만 보므로,
   // 비밀번호를 바꿨거나 회원이 지워진 경우는 여기서 걸린다. 성공하면 토큰 기한도 5일 새로 늘어난다.

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { AUTH_COOKIE, gateRedirect, hasValidAuthCookie } from './lib/authGate'
 
 /**
- * Next 서버가 화면을 보내기 전에 pb_auth 쿠키로 로그인 여부를 먼저 본다(PocketBase 에는 묻지 않는다).
+ * Next 서버가 화면을 보내기 전에 testorbit_auth 쿠키(토큰 만료 시각)로 로그인 여부를 먼저 본다(PocketBase 에는 묻지 않는다).
  * 로그인 안 했으면 /app 화면 대신 로그인 화면으로, 로그인했으면 로그인·가입 화면 대신 앱으로 보낸다.
  */
 export function proxy(request: NextRequest) {

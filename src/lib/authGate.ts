@@ -1,33 +1,17 @@
-/** 로그인 상태를 복사해 두는 쿠키 이름. 화면(src/lib/pb.ts)이 쓰고 Next 서버(src/proxy.ts)가 읽는다 */
-export const AUTH_COOKIE = 'pb_auth'
+/**
+ * 로그인 토큰의 만료 시각(초)만 담는 쿠키. 화면(src/lib/pb.ts)이 쓰고 Next 서버(src/proxy.ts)가 읽는다.
+ * 쿠키는 포트를 가리지 않고 localhost의 모든 서버(테스트 대상 앱 포함)로 가므로 토큰 자체는 넣지 않는다.
+ */
+export const AUTH_COOKIE = 'testorbit_auth'
 
-
-// 쿠키 값은 URL 인코딩된 JSON 이다. 읽는 쪽에 따라 이미 풀려 있을 수도 있어서 둘 다 받는다
-const parseCookie = (value: string): unknown => {
-  try {
-    return JSON.parse(value)
-  } catch {
-    return JSON.parse(decodeURIComponent(value))
-  }
-}
 
 /**
- * pb_auth 쿠키에 만료 전 로그인 토큰이 있는지 본다. 서명은 확인하지 않는다(확인할 열쇠가 없다).
- * 빠른 1차 거르기일 뿐이고, 진짜 권한 검사는 PocketBase 규칙이 한다.
+ * 쿠키의 만료 시각이 아직 지나지 않았는지 본다. 빠른 1차 거르기일 뿐이고(누구나 쿠키를 만들 수 있다),
+ * 진짜 권한 검사는 PocketBase 규칙과 앱 화면의 authRefresh 가 한다.
  */
 export function hasValidAuthCookie(value: string | undefined, nowSec: number): boolean {
-  if (!value) return false
-  try {
-    const { token } = parseCookie(value) as { token?: unknown }
-    if (typeof token !== 'string') return false
-    // 토큰은 "머리.내용.서명". 가운데 내용을 base64url 로 풀면 { type, exp, ... }
-    const body = token.split('.')[1]
-    if (!body) return false
-    const payload = JSON.parse(atob(body.replace(/-/g, '+').replace(/_/g, '/'))) as { type?: unknown; exp?: unknown }
-    return payload.type === 'auth' && typeof payload.exp === 'number' && payload.exp > nowSec
-  } catch {
-    return false
-  }
+  if (!value || !/^\d+$/.test(value)) return false
+  return Number(value) > nowSec
 }
 
 /** 로그인 뒤 돌아갈 주소. /app 으로 시작하는 이 사이트 안 주소만 받고, 나머지는 /app */

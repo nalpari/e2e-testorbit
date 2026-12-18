@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { AuthField, AuthShell } from '../components/AuthShell'
 import { btn } from '../components/styles'
 import { authErrorMessage } from '../lib/authErrors'
@@ -10,6 +10,10 @@ import { safeNext } from '../lib/authGate'
 
 export function Signup() {
   const router = useRouter()
+  // 이미 로그인한 상태로 왔으면(쿠키만 지워진 경우 등) 바로 앱으로 보낸다
+  useEffect(() => {
+    if (pb.authStore.isValid) router.replace(safeNext(new URLSearchParams(location.search).get('next')))
+  }, [router])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

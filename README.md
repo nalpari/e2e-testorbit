@@ -149,11 +149,11 @@ pocketbase/
   pocketbase.exe, pb_data/  실행 파일과 데이터 — git 제외
 scripts/pb-get.ts     pnpm pb:get
 src/
-  proxy.ts            Next 서버가 화면을 보내기 전에 pb_auth 쿠키로 로그인 여부를 먼저 봄 (PocketBase에는 묻지 않음)
+  proxy.ts            Next 서버가 화면을 보내기 전에 testorbit_auth 쿠키(토큰 만료 시각만)로 로그인 여부를 먼저 봄 (PocketBase에는 묻지 않음)
   app/                주소별 page.tsx (Next.js App Router). 모든 화면은 ClientOnly로 브라우저에서만 그린다
   screens/            화면별 컴포넌트
   components/         사이드바 레이아웃, 가상 화면, 실행 화면 본체, 작은 공용 부품
-  lib/                PocketBase 연결(pb.ts, 로그인 상태를 pb_auth 쿠키로 복사), 로그인 검사(authGate.ts, 테스트 있음), 서버 호출, 재생 시각 계산(테스트 있음), 재생 시계, 요약 글, 녹화 단축키, 전체 실행 알림 문구, 준비물 목록(테스트 있음)
+  lib/                PocketBase 연결(pb.ts, 토큰은 localStorage에만 두고 만료 시각만 testorbit_auth 쿠키에), 로그인 검사(authGate.ts, 테스트 있음), 서버 호출, 재생 시각 계산(테스트 있음), 재생 시계, 요약 글, 녹화 단축키, 전체 실행 알림 문구, 준비물 목록(테스트 있음)
   mocks/data.ts       소개 페이지 데모용 모의 데이터
 src-tauri/            데스크톱 앱 껍데기 (node.exe로 서버를 띄우고 창에서 연다)
 data/                 프로젝트·테스트(projects.json), 전체 실행(batches.json), 실행 기록(runs/) — git 제외

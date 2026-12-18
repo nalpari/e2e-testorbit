@@ -1,23 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { gateRedirect, hasValidAuthCookie, safeNext } from './authGate'
 
-// 가짜 토큰: 가운데 칸에 내용(JSON)을 base64url 로 넣는다. 서명 칸은 아무 글자
-const jwt = (payload: object) => `h.${btoa(JSON.stringify(payload)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')}.s`
-// SDK가 만드는 쿠키 값과 같은 모양
-const cookie = (token: string) => encodeURIComponent(JSON.stringify({ token, record: { id: 'u1' } }))
+// 쿠키에는 토큰 만료 시각(초)만 들어 있다
 const now = 1_800_000_000
 
 describe('hasValidAuthCookie', () => {
-  it('만료 전 로그인 토큰이면 true', () => expect(hasValidAuthCookie(cookie(jwt({ type: 'auth', exp: now + 60 })), now)).toBe(true))
-  it('URL 인코딩이 풀린 값도 받는다', () =>
-    expect(hasValidAuthCookie(JSON.stringify({ token: jwt({ type: 'auth', exp: now + 60 }) }), now)).toBe(true))
+  it('만료 전이면 true', () => expect(hasValidAuthCookie(String(now + 60), now)).toBe(true))
   it.each([
     ['쿠키 없음', undefined],
-    ['만료', cookie(jwt({ type: 'auth', exp: now - 1 }))],
-    ['로그인 토큰 아님', cookie(jwt({ type: 'file', exp: now + 60 }))],
-    ['빈 토큰(로그아웃)', cookie('')],
-    ['JSON 아님', 'abc%'],
-    ['토큰 모양 아님', cookie('not-a-jwt')],
+    ['빈 값(로그아웃)', ''],
+    ['만료', String(now - 1)],
+    ['딱 지금 만료', String(now)],
+    ['숫자 아님', 'abc'],
+    ['숫자 뒤에 다른 글자', `${now + 60}abc`],
+    ['소수·음수', '1.5'],
+    ['예전 쿠키 모양(토큰 JSON)', encodeURIComponent(JSON.stringify({ token: 'h.e30.s' }))],
   ])('%s → false', (_, v) => expect(hasValidAuthCookie(v, now)).toBe(false))
 })
 
