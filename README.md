@@ -4,11 +4,11 @@
 
 ## 현재 상태
 
-- **웹 화면(Next.js) + 이 PC에서 도는 로컬 서버(Node)**입니다. 화면은 Next가 띄우고, 데이터는 로컬 서버가 맡습니다. Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
+- **웹 화면(Next.js) + 이 PC에서 도는 로컬 서버(Node) + PocketBase**입니다. 화면은 Next가 띄우고, 가입·로그인은 PocketBase가, 프로젝트·실행 데이터는 아직 로컬 서버가 맡습니다(웹 + PocketBase 전환 1단계까지, `docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
 - 브라우저는 Ego 브라우저(ego lite, `ego-browser` CLI)의 기본 프로필을 씁니다. 로그인된 사이트도 그대로 쓰므로 실행 전에 단계를 꼭 검토하세요.
 - AI 단계 생성은 이 PC에 설치된 Claude Code CLI(`claude -p`)를 씁니다. API 키는 필요 없습니다.
 - 실행 기록은 `data/runs/<실행 id>/`에만 저장합니다(`run.json`, `frames/`, `screenshots/`). git에는 올라가지 않습니다.
-- 계정, 클라우드, 결제, 팀 기능은 없습니다.
+- 이메일·비밀번호로 가입하고 로그인합니다. 로그인하지 않으면 앱 화면(`/app/...`)에 들어가지 못하고 로그인 화면으로 갑니다. 프로젝트 공유(멤버), 클라우드, 결제는 아직 없습니다.
 
 사용 편의 기능:
 
@@ -34,15 +34,19 @@
 
 패키지 관리자는 pnpm입니다. Windows PowerShell에서 스크립트 실행이 막혀 있으면 `pnpm` 대신 `pnpm.cmd`를 씁니다.
 
-터미널 두 개를 씁니다. 하나는 로컬 서버, 하나는 화면입니다.
+터미널 세 개를 씁니다. PocketBase, 로컬 서버, 화면입니다.
 
 ```powershell
 pnpm install
-pnpm server                # 터미널 1: 로컬 서버 (포트 4317)
-pnpm build; pnpm start     # 터미널 2: 화면 http://localhost:5180
+pnpm pb:get               # 처음 한 번: PocketBase 0.43.1을 받아 sha256을 확인하고 pocketbase\pocketbase.exe로 꺼냄
+pnpm pb                   # 터미널 1: PocketBase (http://127.0.0.1:8090, 데이터는 pocketbase\pb_data)
+pnpm server                # 터미널 2: 로컬 서버 (포트 4317)
+pnpm build; pnpm start     # 터미널 3: 화면 http://localhost:5180
 ```
 
-http://localhost:5180 을 엽니다. 화면은 `/api` 요청을 로컬 서버(4317)로 넘깁니다.
+http://localhost:5180/signup 에서 가입하면 앱으로 들어갑니다. 화면은 `/api` 요청을 로컬 서버(4317)로 넘기고, 가입·로그인은 브라우저가 PocketBase(8090)와 직접 합니다.
+
+PocketBase 관리 화면(http://127.0.0.1:8090/_/)을 보려면 처음 `pnpm pb`를 켰을 때 터미널에 나오는 링크로 관리자 계정을 만들거나, `pocketbase\pocketbase.exe superuser upsert <이메일> <비밀번호> --dir pocketbase\pb_data`를 씁니다. 앱 기능에는 필요 없습니다. `pocketbase\pb_data`를 지우면 회원이 모두 사라지고 처음 상태가 됩니다.
 
 화면을 고치면서 볼 때는 터미널 2에서 `pnpm build; pnpm start` 대신 `pnpm dev`(고치면 바로 반영)를 씁니다.
 
@@ -52,11 +56,13 @@ http://localhost:5180 을 엽니다. 화면은 `/api` 요청을 로컬 서버(43
 
 | 명령 | 하는 일 |
 | --- | --- |
+| `pnpm pb:get` | PocketBase 0.43.1 받기. 이미 있으면 건너뜀 |
+| `pnpm pb` | PocketBase 띄우기. `pocketbase/pb_migrations`의 규칙 변경을 자동으로 적용 |
 | `pnpm build` | 타입 검사(화면, 서버) 후 Next로 화면 빌드(`.next/`) |
 | `pnpm start` | 빌드한 화면을 http://localhost:5180 에 띄움 (로컬 서버는 따로 `pnpm server`) |
 | `pnpm typecheck` | 타입 검사만 |
 | `pnpm lint` | oxlint로 코드 검사 |
-| `pnpm test` | 테스트 (재생 타이밍, 단계 실행기, 위험 단어 검사) |
+| `pnpm test` | 테스트 (재생 타이밍, 단계 실행기, 위험 단어 검사, 로그인 검사, PocketBase 권한). 권한 테스트는 임시 폴더에 PocketBase를 따로 띄우므로 `pocketbase.exe`가 있어야 합니다 |
 
 ## 데스크톱 앱 (Windows)
 
@@ -105,7 +111,8 @@ Tauri 창이 같이 넣은 `node.exe`로 로컬 서버를 띄우고 그 주소�
 
 | 주소 | 화면 | 내용 |
 | --- | --- | --- |
-| `/` | 소개 페이지 | TestOrbit 설명. 모의 데모 실행이 재생됩니다. |
+| `/` | 소개 페이지 | TestOrbit 설명. 모의 데모 실행이 재생됩니다. 로그인 없이 열립니다. |
+| `/login`, `/signup` | 로그인, 가입 | 이메일과 비밀번호. 로그인하면 원래 보려던 앱 화면(`?next=`)으로 돌아갑니다. |
 | `/app` | 프로젝트 목록 | 프로젝트 카드(테스트 수, 성공·실패 수, 마지막 실행). 새 프로젝트 만들기. |
 | `/app/projects/:pid` | 프로젝트 | 테스트 목록(번호, 마지막 결과, 단계 수), 줄 끝 화살표로 순서 바꾸기(전체 실행 차례). 전체 실행(순서대로 하나씩, 실패해도 계속, 멈추기)과 결과 요약. 지난 전체 실행과 비교해 새로 깨진 테스트와 다시 된 테스트를 표시. 프로젝트 설정(이름·주소·소스·공통 시작 단계, 주소를 바꾸면 테스트 주소도 따라감). 소스는 로컬 폴더나 GitHub 저장소(브랜치) 중 하나. 로컬 폴더는 주소가 `localhost`면 그 포트에서 실행 중인 서버의 실행 명령으로 찾아 칸을 미리 채운다(Windows, 저장은 확인 뒤). GitHub는 이 PC의 `gh` 로그인으로 그 브랜치 최신 커밋을 `data/repos`에 받아 읽는다(토큰 저장 없음). |
 | `/app/projects/:pid/tests/new`, `…/:tid/edit` | 테스트 만들기·편집 | 이름, 시작 주소, "무엇을 테스트할까요?", AI 단계 생성, 단계 편집과 직접 작성, 저장. |
@@ -113,9 +120,9 @@ Tauri 창이 같이 넣은 `node.exe`로 로컬 서버를 띄우고 그 주소�
 | `/app/runs/:id/live` | 실행 화면 | 단계 진행 상황, 오른쪽 실시간 Ego 화면, 아래 로그 (SSE로 받음). |
 | `/app/runs/:id/result` | 실행 결과 | 성공/실패, 녹화 재생(플립북), 단계 타임라인, 실패 상세와 스크린샷, 다시 실행, HTML로 내보내기(단계·로그·스크린샷을 담은 파일 하나, 녹화는 빠짐). 실패했고 프로젝트에 소스(폴더나 GitHub)가 있으면 "원인 찾기": 이 PC의 Claude Code가 소스를 읽기만 하고(`--restricted`) 종류(앱이 깨짐/테스트가 옛 것)·원인·고칠 파일:줄·방법을 적어 줍니다. 소스는 고치지 않습니다. |
 | `/app/history` | 실행 기록 | `data/runs`의 실행 목록. 전체/성공/실패로 거르고, 전체 실행은 묶음 머리글 아래 모입니다. |
-| `/app/settings` | 설정 | Ego 연결 상태, AI 생성 방식, 저장 위치 안내. |
+| `/app/settings` | 설정 | 내 계정(이름, 이메일, 로그아웃), Ego 연결 상태, AI 생성 방식, 저장 위치 안내. |
 
-예전 해시 주소(`/#/app/...`)로 열면 새 주소로 바뀝니다.
+예전 해시 주소(`/#/app/...`)로 열면 새 주소로 바뀝니다. 로그인하지 않았으면 로그인 화면을 거쳐 그 화면으로 갑니다.
 
 ## 폴더 구조
 
@@ -134,11 +141,19 @@ server/
   exports.ts          HTML 내보내기 저장(다운로드\TestOrbit)과 목록, 파일 이름 정리
   winshell.ts         파일 열기, 폴더에서 보기 (Windows 탐색기)
   example.ts          예시 프로젝트(위키백과) 만들기
+pocketbase/
+  pb_migrations/      컬렉션과 규칙 변경(JS 마이그레이션). pnpm pb가 켜질 때 적용
+  paths.ts            PocketBase 버전, 받는 주소, sha256, 경로
+  testServer.ts       권한 테스트용 임시 PocketBase 띄우기
+  users.test.ts       users 규칙 테스트
+  pocketbase.exe, pb_data/  실행 파일과 데이터 — git 제외
+scripts/pb-get.ts     pnpm pb:get
 src/
+  proxy.ts            Next 서버가 화면을 보내기 전에 pb_auth 쿠키로 로그인 여부를 먼저 봄 (PocketBase에는 묻지 않음)
   app/                주소별 page.tsx (Next.js App Router). 모든 화면은 ClientOnly로 브라우저에서만 그린다
   screens/            화면별 컴포넌트
   components/         사이드바 레이아웃, 가상 화면, 실행 화면 본체, 작은 공용 부품
-  lib/                서버 호출, 재생 시각 계산(테스트 있음), 재생 시계, 요약 글, 녹화 단축키, 전체 실행 알림 문구, 준비물 목록(테스트 있음)
+  lib/                PocketBase 연결(pb.ts, 로그인 상태를 pb_auth 쿠키로 복사), 로그인 검사(authGate.ts, 테스트 있음), 서버 호출, 재생 시각 계산(테스트 있음), 재생 시계, 요약 글, 녹화 단축키, 전체 실행 알림 문구, 준비물 목록(테스트 있음)
   mocks/data.ts       소개 페이지 데모용 모의 데이터
 src-tauri/            데스크톱 앱 껍데기 (node.exe로 서버를 띄우고 창에서 연다)
 data/                 프로젝트·테스트(projects.json), 전체 실행(batches.json), 실행 기록(runs/) — git 제외

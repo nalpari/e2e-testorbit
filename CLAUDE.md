@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-TestOrbit: you describe a web flow in Korean, Claude Code (`claude -p`) turns it into test steps, and the **Ego browser** (`ego-browser` CLI) runs them. A Next.js (App Router) UI talks to a local Node server on the same PC. The Windows desktop app (Tauri) is cancelled: it no longer builds since the Next migration, and `src-tauri/` is deleted in stage 5 of the web + PocketBase migration (`docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). All user-facing text is Korean. The target platform is Windows only: the server calls PowerShell, `explorer.exe` and `taskkill`.
+TestOrbit: you describe a web flow in Korean, Claude Code (`claude -p`) turns it into test steps, and the **Ego browser** (`ego-browser` CLI) runs them. A Next.js (App Router) UI talks to a local Node server on the same PC, and sign-up/login go to PocketBase 0.43.1 (stage 1 of the web + PocketBase migration; projects, tests and runs still live on the Node server until stage 2–3). The Windows desktop app (Tauri) is cancelled: it no longer builds since the Next migration, and `src-tauri/` is deleted in stage 5 of the web + PocketBase migration (`docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). All user-facing text is Korean. The target platform is Windows only: the server calls PowerShell, `explorer.exe` and `taskkill`.
 
 ## Commands
 
@@ -11,6 +11,8 @@ The package manager is pnpm (`packageManager` in `package.json`). `pnpm-lock.yam
 | Task | Command |
 | --- | --- |
 | Install dependencies | `pnpm install` |
+| Download PocketBase 0.43.1 into `pocketbase/pocketbase.exe` (sha256-checked, skips if present) | `pnpm pb:get` |
+| PocketBase on 127.0.0.1:8090 (data `pocketbase/pb_data`, applies `pocketbase/pb_migrations` on start) | `pnpm pb` |
 | Typecheck, then build the UI with Next (`.next/`) | `pnpm build` |
 | Serve the built UI on :5180 (needs `pnpm build` first, and `pnpm server` for the API) | `pnpm start` |
 | Server only (Node runs the `.ts` files directly, no build step) | `pnpm server` (`PORT=4319 node server/index.ts` for another port) |
@@ -24,11 +26,18 @@ The package manager is pnpm (`packageManager` in `package.json`). `pnpm-lock.yam
 
 - Vitest (`vitest.config.ts`) skips `data/**` (cloned repos), `src-tauri/**` (the build copies `server/` into `target/`) and `.next/**`.
 - oxlint skips `site/assets/**`.
+- `pocketbase/users.test.ts` starts its own PocketBase in a temp dir on a free port (`pocketbase/testServer.ts`) and needs `pocketbase.exe`; it never touches `pocketbase/pb_data`. Add a permission test there whenever a collection rule changes.
 - Node 23.6+ is required (TypeScript type stripping). Imports use explicit `.ts` extensions.
 
 ## Architecture
 
 **Three code roots share types through `shared/`.** `src/` is the React 19 UI on Next.js 16.5.3 App Router: routes are `src/app/**/page.tsx` (paths `/app/...`), each a thin `'use client'` wrapper around a screen in `src/screens/`. The root layout wraps everything in `ClientOnly`, so screens render only in the browser (they use `localStorage`, `document` directly). Never create `src/pages/`: Next reads it as the Pages Router. Old `#/app/...` links are redirected by the landing screen (`src/lib/hashRoute.ts`). Next has no route blocker, so the unsaved-changes prompt is `src/lib/useLeaveGuard.ts`. Tailwind v4 (via `@tailwindcss/postcss`) tokens are declared in `src/index.css` `@theme`. `next.config.ts` points Next at `tsconfig.app.json` (the root `tsconfig.json` only holds references). `server/` is a plain `node:http` server; all routing is in `server/index.ts`. `shared/` holds the Project/Test/Run/Step shapes, step validation (`stepError`) and the danger-word check, and both sides import it. `server/tsconfig.json` and `tsconfig.app.json` both include `shared`.
+
+**Auth (PocketBase, stage 1):**
+- The browser talks to PocketBase directly through one SDK client, `pb` in `src/lib/pb.ts` (`pocketbase@0.29.0`, pinned). Its `authStore` lives in localStorage and every change is copied into the `pb_auth` cookie (`exportToCookie`, not httpOnly because JS writes it).
+- `src/proxy.ts` (Next 16's renamed middleware) runs before `/app/:path*`, `/login`, `/signup`. It only reads the cookie and checks the token's `type`/`exp` (`hasValidAuthCookie` in `src/lib/authGate.ts`); it never calls PocketBase and cannot verify the signature. Real authorization is PocketBase's collection rules. `next` after login is limited to `/app...` paths by `safeNext`.
+- `AppLayout` calls `authRefresh()` once on mount: a rejected token clears the store (and so the cookie) and the layout redirects to `/login`; a network failure only shows a banner. It also redirects whenever `useAuthUser()` becomes null (logout, logout in another tab). Logout is just `pb.authStore.clear()`.
+- Rule changes go in `pocketbase/pb_migrations/*.js` (JS migrations, applied on `pnpm pb`), never only through the admin UI. `pocketbase.exe` and `pb_data/` are gitignored. PocketBase 0.43.1 is not on GitHub releases (repo archived at 0.40.6); the URL and sha256 are in `pocketbase/paths.ts`.
 
 **Server security model (`server/index.ts`):**
 - `trusted(req)` (`server/trust.ts`) rejects every request whose Host is not localhost (DNS-rebinding guard). Requests proxied by Next arrive with Host `127.0.0.1:<port>` and the original Host in `x-forwarded-host`, so that header must be localhost too. Next itself binds to `localhost` (`-H localhost` in the `dev`/`start` scripts); its default `0.0.0.0` would expose `/api` to the LAN.
