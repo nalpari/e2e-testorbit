@@ -1,9 +1,12 @@
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, type ServerStatus } from '../lib/api'
+import { refreshFailure } from '../lib/authErrors'
 import { pageTitle } from '../lib/pageTitle'
+import { pb } from '../lib/pb'
 import { ServerStatusContext } from '../lib/serverStatus'
+import { useAuthUser } from '../lib/useAuthUser'
 import { useBatchNotify } from '../lib/useBatchNotify'
 import { Downloads } from './Downloads'
 import { ToolsCard } from './ToolsCard'
@@ -35,6 +38,26 @@ const nav = [
 export function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const title = pageTitle(pathname)
+  const router = useRouter()
+  const user = useAuthUser()
+  const [pbOffline, setPbOffline] = useState(false)
+
+  // 로그아웃(다른 탭 포함)하거나 토큰이 거절돼 회원이 없어지면 로그인 화면으로
+  useEffect(() => {
+    if (!user) router.replace(`/login?next=${encodeURIComponent(pathname)}`)
+  }, [user, router, pathname])
+
+  // 화면을 열 때 PocketBase에 토큰을 한 번 확인한다. Next 서버의 쿠키 검사는 만료만 보므로,
+  // 비밀번호를 바꿨거나 회원이 지워진 경우는 여기서 걸린다. 성공하면 토큰 기한도 5일 새로 늘어난다.
+  // requestKey: null — 개발 모드에서 두 번 불려도 SDK가 앞 요청을 취소하지 않게
+  useEffect(() => {
+    pb.collection('users')
+      .authRefresh({ requestKey: null })
+      .catch((e: unknown) => {
+        if (refreshFailure(e) === 'signedOut') pb.authStore.clear()
+        else setPbOffline(true)
+      })
+  }, [])
   const [status, setStatus] = useState<ServerStatus>(null)
   const refresh = useCallback(() => api<Exclude<ServerStatus, 'offline' | null>>('/status').then(setStatus, () => setStatus('offline')), [])
   useEffect(() => {
@@ -43,6 +66,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
   useBatchNotify(status, refresh)
   // 실패하면 ToolsCard가 안내 문구를 보인다
   const recheck = () => api<Exclude<ServerStatus, 'offline' | null>>('/status/recheck', {}).then(setStatus)
+
+  // 로그인 화면으로 넘어가는 동안 앱 화면을 그리지 않는다
+  if (!user) return null
 
   return (
     <div className="relative flex h-screen min-w-[1000px] overflow-hidden">
@@ -99,6 +125,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {status === 'offline' && (
           <p role="alert" className="border-b border-fail/40 bg-fail/10 px-8 py-3 text-body text-ink">
             로컬 서버에 연결하지 못했습니다. 터미널에서 <code className="font-mono text-meta">pnpm server</code>를 실행한 뒤 이 화면을 새로 고치세요.
+          </p>
+        )}
+        {pbOffline && (
+          <p role="alert" className="border-b border-fail/40 bg-fail/10 px-8 py-3 text-body text-ink">
+            PocketBase에 연결하지 못했습니다. 터미널에서 <code className="font-mono text-meta">pnpm pb</code>를 실행한 뒤 이 화면을 새로 고치세요.
           </p>
         )}
         {status && status !== 'offline' && <ToolsCard tools={status.tools} onRecheck={recheck} />}

@@ -3,9 +3,12 @@ import { useState } from 'react'
 import { Panel } from '../components/ui'
 import { toolItems } from '../lib/tools'
 import { api, type Tools } from '../lib/api'
+import { pb } from '../lib/pb'
 import { useServerStatus } from '../lib/serverStatus'
+import { useAuthUser } from '../lib/useAuthUser'
 
 export function Settings() {
+  const user = useAuthUser()
   const status = useServerStatus()
   const ok = status !== null && status !== 'offline'
   const [openError, setOpenError] = useState('')
@@ -23,6 +26,20 @@ export function Settings() {
 
   return (
     <Panel className="max-w-3xl divide-y divide-line">
+      {/* 로그아웃은 로그인 상태만 비운다. 로그인 화면으로 보내는 일은 AppLayout이 한 곳에서 맡는다 */}
+      <Row title="내 계정" description="이 계정으로 로그인되어 있습니다.">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-body text-ink">{user?.name || '이름 없음'}</span>
+          <code className="font-mono text-meta text-ink-2">{user?.email}</code>
+          <button
+            type="button"
+            onClick={() => pb.authStore.clear()}
+            className="h-8 rounded-lg border border-line bg-panel px-3 text-caption font-medium text-ink hover:bg-raised"
+          >
+            로그아웃
+          </button>
+        </div>
+      </Row>
       <Row
         title="브라우저"
         description="테스트는 Ego 브라우저의 기본 프로필에서 실행됩니다. 로그인된 사이트도 그대로 쓰므로, 실행 전에 단계를 꼭 검토하세요."
