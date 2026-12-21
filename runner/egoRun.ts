@@ -61,31 +61,47 @@ const pointerScript = `(() => {
 })()`
 await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: pointerScript }).catch(() => {})
 
-// 실시간 화면: Ego가 screencastFrameAck를 막아 화면 전송이 3장에서 멈추므로, CDP 스크린샷을 반복해 찍는다
+// 마우스 위치는 사진보다 훨씬 자주(30ms) 따로 읽는다. 사진은 초당 몇 장뿐이라, 누르자마자 다른 사이트로 넘어가면
+// 누른 순간을 놓친다(다른 사이트로 가면 페이지에 적어 둔 기록도 지워진다). 읽은 값은 다음 사진에 붙인다
 let recording = true
+const r4 = (v: number) => Math.round(v * 10000) / 10000
+let latest: { x: number; y: number } | undefined // 페이지가 바뀌어 위치를 모르면 마지막 위치를 유지
+let pendingClick: { x: number; y: number; atSec: number } | undefined // 아직 사진에 붙이지 않은 클릭
+// 실행 스크립트가 직접 적은 클릭의 시각(ms). 링크를 누르면 페이지가 바로 넘어가 페이지 쪽 기록을 못 읽을 때가 많아서,
+// 단계 실행기가 누르기 직전에 알려 주면 그때 마우스 위치(이미 대상 위)로 클릭을 남긴다. 같은 클릭을 페이지 쪽에서 또 알아채면 건너뛴다
+let scriptClickAt = 0
+const pointerPoller = (async () => {
+  let lastDown: number | undefined // 마지막으로 알아챈 클릭의 시각(ms)
+  while (recording && !(await checkStopped())) {
+    // 페이지 이동 중에도 멈추지 않게 page.evaluate 대신 CDP로 읽는다
+    const read = await page.cdp('Runtime.evaluate', { expression: 'window.__testorbitPtr ?? null', returnByValue: true }, { timeout: 1000 }).catch(() => null)
+    const p = (read?.result?.value ?? null) as { x: number; y: number; down?: { t: number; x: number; y: number } } | null
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+      latest = { x: r4(p.x), y: r4(p.y) }
+      // 새 클릭: 누른 시각은 페이지가 잰 값(같은 PC 시계)이라 페이지가 바뀐 뒤에 알아채도 제자리에 보인다
+      if (p.down && p.down.t !== lastDown) {
+        lastDown = p.down.t
+        // 실행 스크립트가 이미 적은 클릭이면 다시 남기지 않는다
+        if (Math.abs(p.down.t - scriptClickAt) > 1500) {
+          pendingClick = { x: r4(p.down.x), y: r4(p.down.y), atSec: Math.min(sec(), Math.max(0, Math.round((p.down.t - t0) / 100) / 10)) }
+        }
+      }
+    }
+    await new Promise((r) => setTimeout(r, 30))
+  }
+})()
+
+// 실시간 화면: Ego가 screencastFrameAck를 막아 화면 전송이 3장에서 멈추므로, CDP 스크린샷을 반복해 찍는다
 const recorder = (async () => {
   let n = 0
-  let last: { x: number; y: number } | undefined // 페이지가 바뀌어 위치를 모르면 마지막 위치를 유지
-  let lastDown: number | undefined // 마지막으로 기록한 클릭의 시각(ms)
-  const r4 = (v: number) => Math.round(v * 10000) / 10000
   while (recording && !(await checkStopped())) {
     const started = Date.now()
     try {
-      // 마우스 위치와 화면을 동시에 받는다. 페이지 이동 중에도 이동을 멈추지 않게 page.evaluate 대신 CDP로 읽는다
-      const [read, shot] = await Promise.all([
-        page.cdp('Runtime.evaluate', { expression: 'window.__testorbitPtr ?? null', returnByValue: true }, { timeout: 1000 }).catch(() => null),
-        page.cdp('Page.captureScreenshot', { format: 'jpeg', quality: 50 }, { timeout: 3000 }),
-      ])
-      const p = (read?.result?.value ?? null) as { x: number; y: number; down?: { t: number; x: number; y: number } } | null
-      let ptr: Frame['ptr'] = last
-      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
-        last = { x: r4(p.x), y: r4(p.y) }
-        ptr = last
-        // 새 클릭: 누른 시각은 페이지가 잰 값(같은 PC 시계)이라 페이지가 바뀐 뒤에 알아채도 제자리에 보인다
-        if (p.down && p.down.t !== lastDown) {
-          ptr = { ...last, click: { x: r4(p.down.x), y: r4(p.down.y), atSec: Math.min(sec(), Math.max(0, Math.round((p.down.t - t0) / 100) / 10)) } }
-          lastDown = p.down.t
-        }
+      const shot = await page.cdp('Page.captureScreenshot', { format: 'jpeg', quality: 50 }, { timeout: 3000 })
+      let ptr: Frame['ptr'] = latest
+      if (pendingClick) {
+        ptr = { ...(latest ?? { x: pendingClick.x, y: pendingClick.y }), click: pendingClick }
+        pendingClick = undefined
       }
       if (shot.data) {
         const file = `f${String(++n).padStart(5, '0')}.jpg`
@@ -108,7 +124,13 @@ try {
     let result: StepResult = 'passed'
     let failure: StepFailure | undefined
     try {
-      await runStep(page, step, input.url)
+      await runStep(page, step, input.url, {
+        beforeClick: () => {
+          // 대상 위에서 0.5초 멈춘 뒤라 마우스는 이미 누를 자리에 있다
+          scriptClickAt = Date.now()
+          if (latest) pendingClick = { ...latest, atSec: sec() }
+        },
+      })
       if ((await humanGate(page).catch(() => null)) === 'captcha') throw new StepFailure(humanGateMessages.captcha)
     } catch (e) {
       result = 'failed'
@@ -135,6 +157,7 @@ try {
 } finally {
   recording = false
   await recorder
+  await pointerPoller
   send({ type: 'end', durationSec: sec() })
   await chain
   await task.finish({ keep: [] })

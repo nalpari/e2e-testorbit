@@ -31,9 +31,16 @@ export class StepFailure extends Error {
 }
 
 const ACTION_TIMEOUT = 5000
+/** 클릭 전에 대상 위로 마우스를 옮겨 두고 기다리는 시간. 녹화에 "여기를 누른다"가 보이게(사용자 결정 2026-12-21) */
+export const CLICK_PAUSE_MS = 500
 const EXPECT_TIMEOUT = 5000
 
-export async function runStep(page: EgoPage, step: Step, baseUrl: string): Promise<void> {
+/** 실행 스크립트가 끼어드는 곳. beforeClick: 대상 위에서 멈춘 뒤 누르기 바로 직전(녹화에 클릭 자리를 남기려고) */
+export interface StepHooks {
+  beforeClick?: () => void
+}
+
+export async function runStep(page: EgoPage, step: Step, baseUrl: string, hooks: StepHooks = {}): Promise<void> {
   const target = step.target?.trim() ?? ''
   const value = step.value ?? ''
   switch (step.type) {
@@ -44,6 +51,9 @@ export async function runStep(page: EgoPage, step: Step, baseUrl: string): Promi
       return
     }
     case 'click':
+      await page.hover(target, { timeout: ACTION_TIMEOUT, label: step.title.slice(0, 30) })
+      await page.waitForTimeout(CLICK_PAUSE_MS)
+      hooks.beforeClick?.()
       await page.click(target, { timeout: ACTION_TIMEOUT, label: step.title.slice(0, 30) })
       return
     case 'fill':

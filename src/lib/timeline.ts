@@ -22,8 +22,8 @@ export function frameAt(frames: Frame[] | undefined, t: number): Frame | undefin
   return frames?.findLast((f) => f.atSec <= t) ?? frames?.[0]
 }
 
-/** 시각 t에 클릭 표시를 보여 줄 프레임: t 전 within초 안에 누른 마지막 클릭(누른 시각 기준) */
-export function clickAt(frames: Frame[] | undefined, t: number, within = 0.6): Frame | undefined {
+/** 시각 t에 클릭 표시를 보여 줄 프레임: t 전 within초 안에 누른 마지막 클릭(누른 시각 기준). 페이지가 바뀐 뒤에도 어디를 눌렀는지 보이게 1초 */
+export function clickAt(frames: Frame[] | undefined, t: number, within = 1.0): Frame | undefined {
   return frames?.findLast((f) => !!f.ptr?.click && f.ptr.click.atSec <= t && t - f.ptr.click.atSec <= within)
 }
 

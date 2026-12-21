@@ -36,6 +36,12 @@ const base = 'http://localhost:5173'
 const step = (s: Partial<Step>): Step => ({ id: 's1', type: 'click', title: '단계', ...s })
 
 describe('단계 실행기', () => {
+  it('클릭 직전(멈춘 뒤, 누르기 전)에 beforeClick을 부른다', async () => {
+    const { page, calls } = fakePage()
+    await runStep(page, step({ type: 'click', target: '#buy' }), base, { beforeClick: () => void calls.push(['beforeClick']) })
+    expect(calls).toEqual([['hover', '#buy'], ['waitForTimeout', 500], ['beforeClick'], ['click', '#buy']])
+  })
+
   it('단계 종류마다 맞는 Ego API를 부른다', async () => {
     const { page, calls } = fakePage()
     await runStep(page, step({ type: 'goto', value: '/cart' }), base)
@@ -49,6 +55,9 @@ describe('단계 실행기', () => {
     await runStep(page, step({ type: 'expectUrl', value: '/cart' }), base)
     expect(calls).toEqual([
       ['goto', 'http://localhost:5173/cart'],
+      // 클릭 전에 대상 위로 옮겨 0.5초 멈춘다(녹화에 누르는 곳이 남게)
+      ['hover', 'text=장바구니 담기'],
+      ['waitForTimeout', 500],
       ['click', 'text=장바구니 담기'],
       ['fill', '#q', '셔츠'],
       ['press', '#q', 'Enter'],

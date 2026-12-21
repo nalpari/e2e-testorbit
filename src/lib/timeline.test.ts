@@ -46,19 +46,19 @@ describe('clickAt', () => {
     { atSec: 1.2, file: 'c', ptr: { x: 0.5, y: 0.5 } },
     { atSec: 3, file: 'd', ptr: { x: 0.2, y: 0.2 } },
   ]
-  it('시각 t 전 0.6초 안에 누른 프레임', () => {
+  it('시각 t 전 1초 안에 누른 프레임', () => {
     expect(clickAt(frames, 1.1)?.file).toBe('b')
-    expect(clickAt(frames, 1.6)?.file).toBe('b')
+    expect(clickAt(frames, 2.0)?.file).toBe('b')
   })
-  it('누르기 전이거나 0.6초가 지났으면 없음', () => {
+  it('누르기 전이거나 1초가 지났으면 없음', () => {
     expect(clickAt(frames, 1.05)).toBeUndefined()
-    expect(clickAt(frames, 1.8)).toBeUndefined()
+    expect(clickAt(frames, 2.2)).toBeUndefined()
     expect(clickAt(undefined, 1)).toBeUndefined()
   })
   it('프레임 시각이 아니라 누른 시각부터 센다 (페이지가 바뀐 뒤에 알아챈 클릭)', () => {
     const late = [{ atSec: 2, file: 'n', ptr: { x: 0.3, y: 0.3, click: { x: 0.1, y: 0.1, atSec: 1.6 } } }]
-    expect(clickAt(late, 1.7)?.file).toBe('n')
-    expect(clickAt(late, 2.3)).toBeUndefined()
+    expect(clickAt(late, 2.3)?.file).toBe('n')
+    expect(clickAt(late, 2.7)).toBeUndefined()
   })
 })
 

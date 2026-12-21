@@ -96,6 +96,7 @@ describe('runJobHandler', () => {
     expect(run).toMatchObject({ status: 'passed', durationSec: 0.6, requestedBy: A })
     const fs = await web.collection('frames').getFullList({ filter: `run = "${run.id}"`, sort: 'atSec' })
     expect(fs.map((f) => f.atSec)).toEqual([0.1, 0.2, 0.3])
+    expect(fs[0].ptr).toEqual({ x: 0.5, y: 0.5 }) // 마우스 위치(화면의 포인터·클릭 표시)
     expect(run.screenshots).toHaveLength(1)
     expect(run.steps[0].screenshot).toBe(run.screenshots[0])
   })
