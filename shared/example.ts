@@ -1,4 +1,4 @@
-import type { Step } from '../shared/steps.ts'
+import type { Step } from './steps.ts'
 
 const URL_ = 'https://ko.wikipedia.org'
 const SEARCH = 'input[name="search"]' // 검색 전용 페이지에서는 보이는 칸이 하나뿐이다(첫 화면은 좁은 창에서 칸이 접힌다)

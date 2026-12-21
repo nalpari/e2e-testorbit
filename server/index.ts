@@ -5,10 +5,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, isAbsolute, join } from 'node:path'
 import { branchOk, parseRepo, withSetup, type SourceRepo } from '../shared/project.ts'
 import type { RunnerEvent } from '../shared/run.ts'
-import { findDangerWords, isHttpUrl, stepError, type Step } from '../shared/steps.ts'
+import { findDangerWords, isHttpUrl, type Step } from '../shared/steps.ts'
+import { exampleProject } from '../shared/example.ts'
+import { cleanSetup, cleanTest } from '../shared/validate.ts'
 import { analyzeRun } from './analyze.ts'
 import { generateSteps } from './generate.ts'
-import { exampleProject } from './example.ts'
 import { createProject, createTest, currentBatch, deleteProject, deleteTest, getProject, getTest, listProjectViews, loadProjects, projectView, reorderTests, runTest, startBatch, stopBatch, updateProject, updateTest } from './projects.ts'
 import { repoError, syncRepo } from './repos.ts'
 import { findExport, listExports, removeExport, saveExport } from './exports.ts'
@@ -55,27 +56,6 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
     if (body.length > 1_000_000) throw new Error('too large')
   }
   return JSON.parse(body)
-}
-
-/** 테스트 입력(제목·주소·단계) 검사. 문제가 없으면 정리된 값을 돌려준다 */
-function cleanTest(body: { title?: string; url?: string; steps?: Step[] }): { error: string } | { title: string; url: string; steps: Step[] } {
-  const steps = body.steps ?? []
-  if (!body.url || !isHttpUrl(body.url)) return { error: 'http:// 또는 https:// 주소만 테스트할 수 있습니다.' }
-  if (steps.length === 0 || steps.length > 50) return { error: '단계는 1~50개여야 합니다.' }
-  const bad = steps.findIndex((s) => stepError(s, body.url!))
-  if (bad >= 0) return { error: `${bad + 1}단계: ${stepError(steps[bad], body.url)}` }
-  const clean = steps.map(pickStep)
-  return { title: body.title?.trim() || clean[0].title, url: body.url, steps: clean }
-}
-
-const pickStep = ({ id, type, title, target, value }: Step): Step => ({ id: String(id), type, title, target, value })
-
-/** 공통 시작 단계 검사(0~20개). 문제가 없으면 정리된 단계를 돌려준다 */
-function cleanSetup(steps: unknown, baseUrl: string): { error: string } | { steps: Step[] } {
-  if (!Array.isArray(steps) || steps.length > 20) return { error: '공통 시작 단계는 20개까지입니다.' }
-  const bad = steps.findIndex((s: Step) => stepError(s, baseUrl))
-  if (bad >= 0) return { error: `공통 ${bad + 1}단계: ${stepError(steps[bad] as Step, baseUrl)}` }
-  return { steps: (steps as Step[]).map(pickStep) }
 }
 
 const busyError = '이미 실행 중인 테스트가 있습니다. 끝난 뒤 다시 실행하세요.'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stepError } from '../shared/steps.ts'
+import { stepError } from './steps.ts'
 import { exampleProject } from './example.ts'
 
 describe('exampleProject', () => {
