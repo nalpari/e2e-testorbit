@@ -64,7 +64,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh()
   }, [refresh])
-  useBatchNotify(status, refresh)
+  useBatchNotify()
   // 실패하면 ToolsCard가 안내 문구를 보인다
   const recheck = () => api<Exclude<ServerStatus, 'offline' | null>>('/status/recheck', {}).then(setStatus)
 
