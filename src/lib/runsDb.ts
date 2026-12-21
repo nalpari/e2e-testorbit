@@ -69,3 +69,11 @@ export const listProjectRuns = async (pb: PocketBase, projectId: string): Promis
 /** 보호 파일 주소(파일 토큰을 붙임) */
 export const fileUrl = (pb: PocketBase, collection: 'runs' | 'frames', recordId: string, file: string, token: string) =>
   `${pb.baseURL.replace(/\/$/, '')}/api/files/${collection}/${recordId}/${encodeURIComponent(file)}?token=${encodeURIComponent(token)}`
+
+/** 내가 이 테스트를 마지막으로 돌린 때(ISO). 한 번도 안 돌렸으면 undefined */
+export async function myLastRunAt(pb: PocketBase, testId: string, me: string): Promise<string | undefined> {
+  const [last] = (
+    await pb.collection('runs').getList(1, 1, { filter: pb.filter('test = {:testId} && requestedBy = {:me}', { testId, me }), sort: '-startedAt', fields: 'startedAt', ...NO_CANCEL })
+  ).items
+  return last ? iso(last.startedAt) : undefined
+}

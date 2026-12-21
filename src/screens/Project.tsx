@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { batchChanges, type ProjectView, type TestSummary } from '../../shared/project.ts'
-import type { RunRecord } from '../../shared/run.ts'
 import { CopyButton } from '../components/CopyButton'
 import { MembersPanel } from '../components/MembersPanel'
 import { ProjectSettingsForm } from '../components/ProjectSettingsForm'
@@ -11,9 +10,10 @@ import { DangerConfirm } from '../components/StepPreview'
 import { btn } from '../components/styles'
 import { Loading, Panel, StatusBadge } from '../components/ui'
 import { api, type ApiError, type DangerItem } from '../lib/api'
-import { db } from '../lib/pb'
+import { db, pb } from '../lib/pb'
 import { pbErrorMessage } from '../lib/pbErrors'
 import { withLastRuns, type PbProjectView } from '../lib/projectsDb'
+import { listProjectRuns } from '../lib/runsDb'
 import { useServerStatus } from '../lib/serverStatus'
 import { batchSummaryText } from '../lib/summary'
 import { BATCH_STARTED_EVENT } from '../lib/useBatchNotify'
@@ -23,10 +23,9 @@ import { useAuthUser } from '../lib/useAuthUser'
 const dateFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const DISMISSED_KEY = 'testorbit.dismissedBatch'
 
-/** 프로젝트(PocketBase) + 테스트마다 마지막 실행(로컬 서버). 실행 기록을 못 읽어도 프로젝트는 보여 준다 */
+/** 프로젝트 + 테스트마다 마지막 실행. 실행 기록을 못 읽어도 프로젝트는 보여 준다 */
 async function fetchView(pid: string): Promise<PbProjectView> {
-  type RunSummary = Pick<RunRecord, 'id' | 'testId' | 'status' | 'startedAt' | 'durationSec'>
-  const [p, runs] = await Promise.all([db.getProject(pid), api<RunSummary[]>('/runs').catch((): RunSummary[] => [])])
+  const [p, runs] = await Promise.all([db.getProject(pid), listProjectRuns(pb, pid).catch(() => [])])
   return withLastRuns(p, runs)
 }
 

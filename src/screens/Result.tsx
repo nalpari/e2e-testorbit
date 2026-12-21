@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useParams } from 'next/navigation'
-import type { ProjectView } from '../../shared/project.ts'
+import type { SourceRepo } from '../../shared/project.ts'
 import { CopyButton } from '../components/CopyButton'
 import { FailureAnalysis } from '../components/FailureAnalysis'
 import { RunCrumb } from '../components/RunCrumb'
 import { EXPORTED_EVENT } from '../components/Downloads'
-import { DangerConfirm } from '../components/StepPreview'
+import { DangerConfirm, EditedConfirm } from '../components/StepPreview'
 import { StepList } from '../components/RunView'
 import { btn } from '../components/styles'
 import { FullscreenButton, Loading, Panel, StatusBadge } from '../components/ui'
 import { VirtualScreen } from '../components/VirtualScreen'
-import { api, runFileUrl } from '../lib/api'
+import { api } from '../lib/api'
+import { useFileToken } from '../lib/fileToken'
+import { db, pb } from '../lib/pb'
+import type { PbProjectView } from '../lib/projectsDb'
+import { fileUrl, getRun, type PbFrame } from '../lib/runsDb'
 import { activeStepAt, formatClock, frameAt, keyAt, pointerAt } from '../lib/timeline'
 import { runSummaryText } from '../lib/summary'
 import { playerKey } from '../lib/shortcuts'
@@ -23,7 +27,10 @@ export function Result() {
   const id = useParams<{ id: string }>().id ?? ''
   const [run, setRun] = useState<RunDetail | null | 'missing'>(null)
   useEffect(() => {
-    api<RunDetail>(`/runs/${id}`).then(setRun, () => setRun('missing'))
+    getRun(pb, id).then(
+      ({ run: r, frames }) => setRun({ ...r, frames }),
+      () => setRun('missing'),
+    )
   }, [id])
   if (run === 'missing') return <RunNotFound />
   if (!run) return <Loading>실행 기록을 불러오는 중입니다.</Loading>
@@ -31,12 +38,15 @@ export function Result() {
 }
 
 function ResultBody({ run, onChange }: { run: RunDetail; onChange: (r: RunDetail) => void }) {
-  const runner = useRunTest(run.projectId, run.testId)
-  // "원인 찾기"에 필요한 소스(폴더나 GitHub). 프로젝트가 없거나 못 읽으면 안내만 보인다
-  const [source, setSource] = useState<Pick<ProjectView, 'sourceDir' | 'sourceRepo'>>()
+  // 다시 실행과 "원인 찾기"에 쓰는 프로젝트. 멤버에서 빠졌거나 못 읽으면 다시 실행 버튼만 막힌다
+  const [project, setProject] = useState<PbProjectView | null>(null)
   useEffect(() => {
-    if (run.projectId && run.status === 'failed') api<ProjectView>(`/projects/${run.projectId}`).then((p) => setSource({ sourceDir: p.sourceDir, sourceRepo: p.sourceRepo }), () => {})
-  }, [run.projectId, run.status])
+    if (run.projectId) db.getProject(run.projectId).then(setProject, () => setProject(null))
+  }, [run.projectId])
+  const runner = useRunTest(project, run.testId)
+  const source: { sourceRepo?: SourceRepo } | undefined = project ? { sourceRepo: project.sourceRepo } : undefined
+  const token = useFileToken()
+  const imageUrl = (collection: 'runs' | 'frames', recordId: string, file: string) => (token ? fileUrl(pb, collection, recordId, file, token) : undefined)
   const total = run.durationSec
   const player = usePlayback(total)
   // 최신 값을 ref로 들고 있어 keydown 리스너는 한 번만 등록한다
@@ -121,7 +131,7 @@ function ResultBody({ run, onChange }: { run: RunDetail; onChange: (r: RunDetail
             {exporting ? '내보내는 중…' : 'HTML로 내보내기'}
           </button>
           {run.testId && (
-            <button type="button" className={btn.primary} disabled={runner.starting} onClick={() => runner.run()}>
+            <button type="button" className={btn.primary} disabled={runner.starting || !project} onClick={() => runner.run()}>
               {runner.starting ? '실행 준비 중…' : '다시 실행'}
             </button>
           )}
@@ -132,7 +142,8 @@ function ResultBody({ run, onChange }: { run: RunDetail; onChange: (r: RunDetail
           {runner.error || exportError}
         </p>
       )}
-      {runner.danger && <DangerConfirm items={runner.danger} onConfirm={() => runner.run(true)} onCancel={runner.dismiss} starting={runner.starting} />}
+      {runner.edited && <EditedConfirm message={runner.edited} onConfirm={() => runner.run(false, true)} onCancel={runner.dismiss} starting={runner.starting} />}
+      {runner.danger && <DangerConfirm items={runner.danger} onConfirm={() => runner.run(true, true)} onCancel={runner.dismiss} starting={runner.starting} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_320px]">
         <Panel className="self-start p-4">
@@ -141,7 +152,7 @@ function ResultBody({ run, onChange }: { run: RunDetail; onChange: (r: RunDetail
             <VirtualScreen
               url={run.url}
               frame={current.frame}
-              image={frame && runFileUrl(run.id, 'frames', frame.file)}
+              image={frame && imageUrl('frames', (frame as PbFrame).recordId, frame.file)}
               pointer={mouse.pointer}
               pointerClick={mouse.click}
               keyPress={keyAt(run.steps, player.t)}
@@ -232,7 +243,7 @@ function ResultBody({ run, onChange }: { run: RunDetail; onChange: (r: RunDetail
           </div>
           <figure className="min-w-0">
             <figcaption className="mb-2 text-meta text-mute">실패 시점 스크린샷</figcaption>
-            <VirtualScreen url={run.url} frame={failedStep.frame} image={failedStep.screenshot && runFileUrl(run.id, 'screenshots', failedStep.screenshot)} />
+            <VirtualScreen url={run.url} frame={failedStep.frame} image={failedStep.screenshot && imageUrl('runs', run.id, failedStep.screenshot)} />
           </figure>
         </Panel>
       )}

@@ -3,14 +3,13 @@ import Link from 'next/link'
 import { useRouter, useParams } from 'next/navigation'
 import { Crumb } from '../components/RunCrumb'
 import { testState } from '../lib/testState'
-import { DangerConfirm, StepPreview } from '../components/StepPreview'
+import { DangerConfirm, EditedConfirm, StepPreview } from '../components/StepPreview'
 import { btn } from '../components/styles'
 import { Loading, Panel, StatusBadge } from '../components/ui'
-import { api } from '../lib/api'
-import { db } from '../lib/pb'
+import { db, pb } from '../lib/pb'
 import { pbErrorMessage } from '../lib/pbErrors'
 import { withLastRuns, type PbProjectView } from '../lib/projectsDb'
-import { useServerStatus } from '../lib/serverStatus'
+import { listTestRuns } from '../lib/runsDb'
 import { formatClock } from '../lib/timeline'
 import { useRunTest } from '../lib/useRunTest'
 import type { RunSummary } from '../types'
@@ -21,20 +20,16 @@ const dateFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric'
 export function TestDetail() {
   const { pid = '', tid = '' } = useParams<{ pid: string; tid: string }>()
   const router = useRouter()
-  const status = useServerStatus()
   const [view, setView] = useState<PbProjectView | null>(null)
   const [runs, setRuns] = useState<RunSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const runner = useRunTest(pid, tid)
+  const runner = useRunTest(view, tid)
 
   useEffect(() => {
     db.getProject(pid).then(setView, (e: unknown) => setError(pbErrorMessage(e)))
-    // 실행 기록은 로컬 서버에 있다. 서버가 꺼져 있어도 테스트는 보이게 기록 칸만 비운다
-    api<RunSummary[]>('/runs').then(
-      (all) => setRuns(all.filter((r) => r.testId === tid)),
-      () => setRuns([]),
-    )
+    // 실행 기록을 못 읽어도 테스트는 보이게 기록 칸만 비운다
+    listTestRuns(pb, tid).then(setRuns, () => setRuns([]))
   }, [pid, tid])
 
   async function remove() {
@@ -60,7 +55,6 @@ export function TestDetail() {
     )
   }
 
-  const egoReady = status !== null && status !== 'offline' && !!status.ego
   const state = testState(withLastRuns({ tests: [test] }, runs).tests[0])
 
   return (
@@ -85,18 +79,24 @@ export function TestDetail() {
           <Link href={`/app/projects/${pid}/tests/${tid}/edit`} className={btn.secondary}>
             편집
           </Link>
-          <button type="button" className={btn.primary} disabled={!egoReady || runner.starting || state === 'running'} onClick={() => runner.run()}>
+          <button type="button" className={btn.primary} disabled={!!runner.block || runner.starting || state === 'running'} onClick={() => runner.run()}>
             {runner.starting ? '실행 준비 중…' : '실행'}
           </button>
         </div>
       </div>
 
+      {runner.block && !runner.error && (
+        <p role="status" className="text-meta text-sun">
+          {runner.block}
+        </p>
+      )}
       {runner.error && (
         <p role="alert" className="rounded-xl border border-fail/40 bg-fail/10 px-4 py-3 text-body text-ink">
           {runner.error}
         </p>
       )}
-      {runner.danger && <DangerConfirm items={runner.danger} onConfirm={() => runner.run(true)} onCancel={runner.dismiss} starting={runner.starting} />}
+      {runner.edited && <EditedConfirm message={runner.edited} onConfirm={() => runner.run(false, true)} onCancel={runner.dismiss} starting={runner.starting} />}
+      {runner.danger && <DangerConfirm items={runner.danger} onConfirm={() => runner.run(true, true)} onCancel={runner.dismiss} starting={runner.starting} />}
       {confirmDelete && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-fail/40 bg-fail/10 px-4 py-3 text-body text-ink">
           이 테스트를 지울까요? 실행 기록은 남습니다.

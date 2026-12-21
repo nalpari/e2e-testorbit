@@ -3,12 +3,25 @@
 import { useEffect, useRef } from 'react'
 import { runFileUrl } from '../lib/api'
 import { activeStepAt, formatClock, frameAt, keyAt, pointerAt, stepStatusAt, totalSec } from '../lib/timeline'
-import type { LogLine, RunDetail, TestStep } from '../types'
+import type { Frame, LogLine, RunDetail, TestStep } from '../types'
 import { FullscreenButton, StatusBadge, StepNode } from './ui'
 import { VirtualScreen } from './VirtualScreen'
 
-/** finished: 실행이 끝났는지. 정하지 않으면 모의 재생처럼 마지막 단계 끝 시각으로 판단한다 */
-export function RunView({ run, t, finished = t >= totalSec(run.steps) }: { run: RunDetail; t: number; finished?: boolean }) {
+/**
+ * finished: 실행이 끝났는지. 정하지 않으면 모의 재생처럼 마지막 단계 끝 시각으로 판단한다.
+ * frameUrl: 녹화 사진 주소. 정하지 않으면 로컬 서버 주소(소개 페이지 모의 화면은 사진이 없다)
+ */
+export function RunView({
+  run,
+  t,
+  finished = t >= totalSec(run.steps),
+  frameUrl = (f) => runFileUrl(run.id, 'frames', f.file),
+}: {
+  run: RunDetail
+  t: number
+  finished?: boolean
+  frameUrl?: (f: Frame) => string | undefined
+}) {
   const active = activeStepAt(run.steps, t)
   const activeRunning = stepStatusAt(active, t) === 'running'
   const frame = frameAt(run.frames, t)
@@ -23,7 +36,7 @@ export function RunView({ run, t, finished = t >= totalSec(run.steps) }: { run: 
           <VirtualScreen
             url={run.url}
             frame={active.frame}
-            image={frame && runFileUrl(run.id, 'frames', frame.file)}
+            image={frame && frameUrl(frame)}
             pointer={mouse.pointer}
             pointerClick={mouse.click}
             keyPress={keyAt(run.steps, t)}

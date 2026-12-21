@@ -101,3 +101,9 @@ export async function requestRun(pb: PocketBase, input: { projectId: string; tes
       .catch((e: unknown) => finish(() => reject(e)))
   })
 }
+
+/** 실행 멈추기: 그 실행을 돌리고 있는 내 일감을 cancelled로 바꾼다. 실행 프로그램이 Ego를 멈추고 기록을 실패로 닫는다 */
+export async function cancelRunJob(pb: PocketBase, runId: string): Promise<void> {
+  const mine = await pb.collection('jobs').getFullList({ filter: pb.filter('run = {:runId} && (status = "working" || status = "queued")', { runId }), requestKey: null })
+  for (const j of mine) await pb.collection('jobs').update(j.id, { status: 'cancelled' }, { requestKey: null })
+}

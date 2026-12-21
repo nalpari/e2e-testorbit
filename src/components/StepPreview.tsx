@@ -45,3 +45,20 @@ export function DangerConfirm({ items, onConfirm, onCancel, starting }: { items:
     </div>
   )
 }
+
+/** 다른 멤버가 고친 테스트를 처음 돌릴 때 확인(설계 §7). message는 runGuard.editedByOther의 문구 */
+export function EditedConfirm({ message, onConfirm, onCancel, starting }: { message: string; onConfirm: () => void; onCancel: () => void; starting: boolean }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-sun/40 bg-sun/10 px-4 py-3 text-body text-ink">
+      {message}
+      <span className="flex gap-2 sm:ml-auto">
+        <button type="button" className={`${btn.primary} h-9`} onClick={onConfirm} disabled={starting}>
+          실행
+        </button>
+        <button type="button" className={`${btn.secondary} h-9`} onClick={onCancel}>
+          취소
+        </button>
+      </span>
+    </div>
+  )
+}

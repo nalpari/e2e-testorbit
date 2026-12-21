@@ -1,8 +1,8 @@
 // 화면 위쪽 경로: 프로젝트 › 프로젝트명 › 테스트명
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import type { ProjectView } from '../../shared/project.ts'
-import { api } from '../lib/api'
+import { db } from '../lib/pb'
+import type { PbProjectView } from '../lib/projectsDb'
 
 export function Crumb({ items }: { items: { to?: string; label: string }[] }) {
   return (
@@ -28,9 +28,9 @@ export function Crumb({ items }: { items: { to?: string; label: string }[] }) {
 
 /** 실행 기록이 속한 프로젝트와 테스트로 가는 경로. 프로젝트 정보가 없는 기록이면 아무것도 그리지 않는다 */
 export function RunCrumb({ run }: { run: { projectId?: string; testId?: string } }) {
-  const [project, setProject] = useState<ProjectView | null>(null)
+  const [project, setProject] = useState<PbProjectView | null>(null)
   useEffect(() => {
-    if (run.projectId) api<ProjectView>(`/projects/${run.projectId}`).then(setProject, () => setProject(null))
+    if (run.projectId) db.getProject(run.projectId).then(setProject, () => setProject(null))
   }, [run.projectId])
   if (!project) return null
   const test = project.tests.find((t) => t.id === run.testId)
