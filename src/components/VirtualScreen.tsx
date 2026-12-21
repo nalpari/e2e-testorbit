@@ -52,9 +52,9 @@ export function VirtualScreen({ url, frame, image, click, badge, pointer, pointe
           // 마우스 표시가 이미지와 같은 상자를 쓰도록 이미지 크기에 딱 맞춘다(전체 화면에서도)
           <div className="relative mx-auto w-fit max-w-full">
             <img src={image} alt="" className="block h-auto w-full" />
-            {/* 누른 자리는 커서 끝이 가리키고, 글자는 누른 버튼을 가리지 않게 화살표 오른쪽 아래에 */}
+            {/* 누른 자리는 커서 끝이 가리키고, 글자는 누른 버튼을 가리지 않게 화살표 오른쪽 아래에. 화면 아래 끝 근처면 잘리지 않게 위로 */}
             {pointerClick && (
-              <span key={pointerClick.key} className={`${actionBadge} mt-4 ml-4`} style={{ left: `${pointerClick.x * 100}%`, top: `${pointerClick.y * 100}%` }} aria-hidden="true">
+              <span key={pointerClick.key} className={`${actionBadge} ${pointerClick.y > 0.85 ? '-mt-10' : 'mt-4'} ml-4`} style={{ left: `${pointerClick.x * 100}%`, top: `${pointerClick.y * 100}%` }} aria-hidden="true">
                 클릭!
               </span>
             )}

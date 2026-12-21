@@ -7,7 +7,7 @@ import { startHeartbeat } from './heartbeat.ts'
 import { startJobWorker } from './jobs.ts'
 import { connect } from './login.ts'
 import { startReceiver } from './receiver.ts'
-import { closeOrphanRuns, runJobHandler } from './run.ts'
+import { closeOrphanRuns, removeOldRunDirs, runJobHandler } from './run.ts'
 
 // Node에는 PocketBase 실시간 구독에 필요한 EventSource가 없다
 ;(globalThis as { EventSource?: unknown }).EventSource = EventSource
@@ -19,6 +19,7 @@ const pb = await connect().catch((e: Error) => {
 const stopHeartbeat = startHeartbeat(pb)
 const closed = await closeOrphanRuns(pb)
 if (closed) console.log(`지난번에 끝나지 않은 실행 기록 ${closed}개를 실패로 닫았습니다.`)
+await removeOldRunDirs()
 const closedBatches = await closeOrphanBatches(pb)
 if (closedBatches) console.log(`지난번에 끝나지 않은 전체 실행 ${closedBatches}개를 멈춤으로 닫았습니다.`)
 // Ego 안의 실행 스크립트가 진행 이벤트를 보내는 곳(127.0.0.1)

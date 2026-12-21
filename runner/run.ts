@@ -1,6 +1,6 @@
 // run 일감: 테스트 하나를 Ego로 돌리고 진행·녹화 사진·스크린샷·결과를 PocketBase(runs, frames)에 올린다.
 // 순서: 단계를 다시 읽어 검사 → 실행 기록 만들기 → Ego 실행 스크립트 띄우기 → 이벤트 반영(사진은 줄 세워 한 장씩) → 다 올린 뒤 끝남.
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type PocketBase from 'pocketbase'
@@ -198,6 +198,23 @@ export function runJobHandler(pb: PocketBase, receiver: Receiver, launch: Launch
     const runId = await runTest(pb, receiver, launch, { jobId: job.id, projectId: job.project, testId: job.test, fingerprint: input.fingerprint ?? '', confirmDanger: input.confirmDanger === true }, signal)
     return { runId }
   }
+}
+
+/**
+ * 실행 프로그램이 켜질 때: 10분 넘게 남은 임시 실행 폴더(testorbit-run-*)를 지운다. 지운 수를 돌려준다.
+ * 멈추기를 누른 순간 Ego가 스크린샷을 쓰고 있으면, 실행 프로그램이 폴더를 지운 직후에 그 사진이 폴더를 다시 만들 수 있다
+ */
+export async function removeOldRunDirs(root = tmpdir(), olderThanMs = 10 * 60_000): Promise<number> {
+  let removed = 0
+  for (const name of await readdir(root).catch(() => [] as string[])) {
+    if (!name.startsWith('testorbit-run-')) continue
+    const dir = join(root, name)
+    const info = await stat(dir).catch(() => null)
+    if (!info?.isDirectory() || Date.now() - info.mtimeMs < olderThanMs) continue
+    await rm(dir, { recursive: true, force: true })
+    removed++
+  }
+  return removed
 }
 
 /** 실행 프로그램이 켜질 때: 내가 돌리다 남은 "실행 중" 기록을 실패로 닫는다. 닫은 수를 돌려준다 */

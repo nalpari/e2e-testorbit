@@ -73,6 +73,26 @@ export function Project() {
     }
   }, [pid, active])
 
+  // 다른 멤버가 전체 실행을 시작하거나 멈추면 바로 알도록 이 프로젝트의 전체 실행을 구독한다
+  // (위의 1.5초 다시 읽기는 돌고 있는 줄 알 때만 켜지므로, 남이 시작한 것은 이걸로 알아챈다)
+  useEffect(() => {
+    let alive = true
+    let stop: (() => Promise<void>) | null = null
+    pb.collection('batches')
+      .subscribe('*', () => void fetchView(pid).then((v) => alive && setView(v), () => {}), { filter: pb.filter('project = {:pid}', { pid }) })
+      .then(
+        (s) => {
+          if (alive) stop = s
+          else void s()
+        },
+        () => {},
+      )
+    return () => {
+      alive = false
+      void stop?.()
+    }
+  }, [pid])
+
   /**
    * 전체 실행. 차례로 확인한다: 다른 멤버가 고친 뒤 내가 아직 안 돌린 테스트들(한 창에 모아) → 위험 단어 테스트들 → 시작.
    * confirmedDanger: 위험 단어 확인 창에서 눌렀나. editOk: 다른 멤버가 고쳤다는 확인 창을 이미 넘겼나
