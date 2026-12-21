@@ -8,10 +8,11 @@ import { StepEditor } from '../components/StepEditor'
 import { StepPreview } from '../components/StepPreview'
 import { btn, field } from '../components/styles'
 import { Loading, Spinner, Panel, StepNode } from '../components/ui'
-import { api } from '../lib/api'
-import { db } from '../lib/pb'
+import { requestGenerate } from '../lib/jobs'
+import { db, pb } from '../lib/pb'
 import { pbErrorMessage } from '../lib/pbErrors'
 import type { PbProjectView } from '../lib/projectsDb'
+import { runnerBlock, useRunner } from '../lib/runner'
 import { useLeaveGuard } from '../lib/useLeaveGuard'
 import { examplePrompt } from '../mocks/data'
 
@@ -45,6 +46,8 @@ function TestForm({ project, test }: { project: PbProjectView; test?: TestCase }
   const [errors, setErrors] = useState<{ url?: string; prompt?: string }>({})
   const [notice, setNotice] = useState<string | null>(null)
   const [stepErrors, setStepErrors] = useState<Record<string, string>>({})
+  // 단계 만들기는 내 PC 실행 프로그램(Claude)이 한다. 꺼져 있거나 Claude가 없으면 버튼을 잠그고 이유를 보인다
+  const block = runnerBlock(useRunner(), 'claude')
 
   // 나갈 때 경고: 처음 불러온 값과 달라졌을 때만. 저장하는 동안(saving)은 꺼지므로 저장 성공 직후 이동은 막지 않는다
   const [initial] = useState(() => JSON.stringify([name, url, '', steps]))
@@ -76,7 +79,7 @@ function TestForm({ project, test }: { project: PbProjectView; test?: TestCase }
       prompt: prompt.trim() ? undefined : '테스트할 내용을 한 문장 이상 적어 주세요.',
     }
     setErrors(next)
-    if (next.url || next.prompt) return
+    if (next.url || next.prompt || block) return
     const previous = steps
     const ac = new AbortController()
     abortRef.current = ac
@@ -86,7 +89,7 @@ function TestForm({ project, test }: { project: PbProjectView; test?: TestCase }
     setNotice(null)
     setStepErrors({})
     try {
-      setSteps((await api<{ steps: Step[] }>('/steps', { url, goal: prompt.trim() }, undefined, ac.signal)).steps)
+      setSteps(await requestGenerate(pb, { projectId: project.id, url, goal: prompt.trim() }, ac.signal))
       setEditing(false)
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
@@ -207,7 +210,7 @@ function TestForm({ project, test }: { project: PbProjectView; test?: TestCase }
 
             <div className="-mx-6 -mb-6 flex flex-wrap items-center gap-3 rounded-b-2xl border-t border-line bg-deck/60 px-6 py-4">
               {/* 단계가 없으면 "만들기"가, 단계가 생기면 "저장"이 주 동작이다 */}
-              <button type="submit" className={steps ? btn.secondary : btn.primary} disabled={loading || saving}>
+              <button type="submit" className={steps ? btn.secondary : btn.primary} disabled={loading || saving || !!block}>
                 {loading ? (
                   <>
                     <Spinner />
@@ -230,6 +233,11 @@ function TestForm({ project, test }: { project: PbProjectView; test?: TestCase }
               <button type="button" className={`${steps ? btn.primary : btn.secondary} ml-auto`} disabled={!steps?.length || loading || saving} onClick={handleSave}>
                 {saving ? '저장하는 중…' : test ? '변경 저장' : '테스트 저장'}
               </button>
+              {block && !loading && (
+                <p role="status" className="basis-full text-meta text-sun">
+                  {block}
+                </p>
+              )}
               <p className="basis-full text-meta text-mute">
                 {loading ? 'Claude가 대상 페이지를 보고 단계를 만들고 있습니다.' : steps ? '저장하면 프로젝트 목록에 들어갑니다. 실행은 테스트 화면에서 합니다.' : '단계를 만들어 검토한 뒤 저장할 수 있습니다.'}
               </p>

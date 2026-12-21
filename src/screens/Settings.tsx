@@ -4,11 +4,13 @@ import { Panel } from '../components/ui'
 import { toolItems } from '../lib/tools'
 import { api, type Tools } from '../lib/api'
 import { pb } from '../lib/pb'
+import { useRunnerRecord } from '../lib/runner'
 import { useServerStatus } from '../lib/serverStatus'
 import { useAuthUser } from '../lib/useAuthUser'
 
 export function Settings() {
   const user = useAuthUser()
+  const runner = useRunnerRecord()
   const status = useServerStatus()
   const ok = status !== null && status !== 'offline'
   const [openError, setOpenError] = useState('')
@@ -39,6 +41,16 @@ export function Settings() {
             로그아웃
           </button>
         </div>
+      </Row>
+      <Row
+        title="내 PC 실행 프로그램"
+        description={
+          <>
+            단계 만들기는 이 PC에서 켠 실행 프로그램이 합니다. 터미널에서 <code className="font-mono">pnpm runner</code>로 켜고, 처음 한 번 이 계정으로 로그인합니다.
+          </>
+        }
+      >
+        <RunnerStatus runner={runner} />
       </Row>
       <Row
         title="브라우저"
@@ -90,6 +102,23 @@ function Row({ title, description, children }: { title: string; description: Rea
         {children && <div className="mt-3">{children}</div>}
       </div>
     </section>
+  )
+}
+
+const seenFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+function RunnerStatus({ runner }: { runner: ReturnType<typeof useRunnerRecord> }) {
+  const { record, state } = runner
+  if (state.kind === 'checking') return <ToolStatus dot="bg-mute/60" text="확인하는 중…" />
+  const seen = record ? `마지막 소식 ${seenFmt.format(new Date(record.lastSeenAt.replace(' ', 'T')))}` : '한 번도 켜지 않았습니다.'
+  if (state.kind === 'off') return <ToolStatus dot="bg-fail" text={`꺼져 있습니다. ${seen}`} />
+  return (
+    <div className="flex flex-col gap-1.5">
+      <ToolStatus dot="bg-pass" text={`켜져 있습니다. ${seen}`} />
+      {toolItems.map((t) => (
+        <ToolStatus key={t.key} dot={state.tools[t.key] ? 'bg-pass' : 'bg-sun'} text={`${t.name}: ${state.tools[t.key] || '설치되어 있지 않습니다.'}`} />
+      ))}
+    </div>
   )
 }
 

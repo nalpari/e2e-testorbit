@@ -1,0 +1,61 @@
+// 내 PC 실행 프로그램에 일을 맡긴다: jobs에 일감을 넣고, 그 레코드를 실시간으로 지켜보다가 끝나면 결과를 돌려준다.
+// pocketbase/ 의 통합 테스트(node)도 불러오므로 import 에 .ts 를 붙인다.
+import type PocketBase from 'pocketbase'
+import type { RecordModel } from 'pocketbase'
+import type { Step } from '../../shared/steps.ts'
+
+const abortError = () => {
+  const e = new Error('취소했습니다.')
+  e.name = 'AbortError'
+  return e
+}
+
+/**
+ * AI 단계 만들기. 실행 프로그램이 Ego로 페이지를 보고 claude -p로 단계를 만든다.
+ * signal이 끊기면(취소, 화면 떠남) 일감을 cancelled로 바꾸고 AbortError로 끝낸다. 실행 프로그램이 그 변화를 보고 프로세스를 끝낸다
+ */
+export async function requestGenerate(pb: PocketBase, input: { projectId: string; url: string; goal: string }, signal?: AbortSignal): Promise<Step[]> {
+  const jobs = pb.collection('jobs')
+  const job = await jobs.create(
+    { kind: 'generate', project: input.projectId, requestedBy: pb.authStore.record?.id, status: 'queued', input: { url: input.url, goal: input.goal } },
+    { requestKey: null },
+  )
+
+  return new Promise<Step[]>((resolve, reject) => {
+    let finished = false
+    let unsub: (() => Promise<void>) | null = null
+    const finish = (settle: () => void) => {
+      if (finished) return
+      finished = true
+      signal?.removeEventListener('abort', onAbort)
+      void unsub?.().catch(() => {})
+      settle()
+    }
+    const check = (r: RecordModel) => {
+      if (r.status === 'done') finish(() => resolve(((r.output as { steps?: Step[] } | null)?.steps ?? []) as Step[]))
+      else if (r.status === 'failed') finish(() => reject(new Error(r.error || '실행 프로그램이 이유를 남기지 않았습니다.')))
+      else if (r.status === 'cancelled') finish(() => reject(abortError()))
+    }
+    function onAbort() {
+      if (finished) return
+      finished = true // 취소 중에 도착한 결과는 무시한다
+      void unsub?.().catch(() => {})
+      jobs
+        .update(job.id, { status: 'cancelled' }, { requestKey: null })
+        .catch(() => {})
+        .finally(() => reject(abortError()))
+    }
+
+    if (signal?.aborted) return onAbort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    jobs
+      .subscribe(job.id, (e) => check(e.record))
+      .then((stop) => {
+        unsub = stop
+        if (finished) return void stop().catch(() => {})
+        // 구독이 켜지기 전에 이미 끝났을 수 있다
+        return jobs.getOne(job.id, { requestKey: null }).then(check)
+      })
+      .catch((e: unknown) => finish(() => reject(e)))
+  })
+}
