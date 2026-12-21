@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-- **웹 화면(Next.js) + PocketBase + 내 PC 실행 프로그램 + 이 PC에서 도는 로컬 서버(Node)**입니다. 화면은 Next가 띄우고, 가입·로그인과 프로젝트·테스트·멤버는 PocketBase가 맡습니다. AI 단계 만들기와 테스트 실행은 내 PC 실행 프로그램(`pnpm runner`)이 PocketBase의 일감(jobs)을 받아 합니다. 실행 기록과 녹화 사진은 PocketBase(runs, frames)에 올라가서 같은 프로젝트 멤버가 실시간으로 같이 봅니다(웹 + PocketBase 전환 3-2단계까지, `docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). 전체 실행·원인 찾기·실행 기록 화면·HTML 내보내기는 아직 로컬 서버를 불러서 동작하지 않습니다(3-3, 3-4, 4단계에서 옮김). Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
+- **웹 화면(Next.js) + PocketBase + 내 PC 실행 프로그램 + 이 PC에서 도는 로컬 서버(Node)**입니다. 화면은 Next가 띄우고, 가입·로그인과 프로젝트·테스트·멤버는 PocketBase가 맡습니다. AI 단계 만들기, 테스트 실행, 전체 실행은 내 PC 실행 프로그램(`pnpm runner`)이 PocketBase의 일감(jobs)을 받아 합니다. 실행 기록·녹화 사진·전체 실행은 PocketBase(runs, frames, batches)에 올라가서 같은 프로젝트 멤버가 실시간으로 같이 봅니다. 전체 실행은 프로젝트마다 한 번에 하나이고, 멈추기는 돌린 사람만 합니다(웹 + PocketBase 전환 3-3단계까지, `docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). 원인 찾기·실행 기록 화면·HTML 내보내기는 아직 로컬 서버를 불러서 동작하지 않습니다(3-4, 4단계에서 옮김). Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
 - 브라우저는 Ego 브라우저(ego lite, `ego-browser` CLI)의 기본 프로필을 씁니다. 로그인된 사이트도 그대로 쓰므로 실행 전에 단계를 꼭 검토하세요.
 - AI 단계 생성은 이 PC에 설치된 Claude Code CLI(`claude -p`)를 씁니다. API 키는 필요 없습니다.
 - 실행 기록은 `data/runs/<실행 id>/`에만 저장합니다(`run.json`, `frames/`, `screenshots/`). git에는 올라가지 않습니다.
@@ -58,7 +58,7 @@ PocketBase 관리 화면(http://127.0.0.1:8090/_/)을 보려면 처음 `pnpm pb`
 | 명령 | 하는 일 |
 | --- | --- |
 | `pnpm pb:get` | PocketBase 0.43.1 받기. 이미 있으면 건너뜀 |
-| `pnpm runner` | 내 PC 실행 프로그램. 로그인 토큰만 `%APPDATA%\TestOrbit\runner.json`에 저장(비밀번호는 저장 안 함, 만료되면 다시 물음). 20초마다 상태(Ego·Claude·git 버전)를 알리고, 내 일감(단계 만들기, 테스트 실행)을 받아 하나씩 처리. 끄려면 `Ctrl+C`. 꺼져 있으면 화면의 "테스트 단계 만들기"와 "실행"이 잠기고 안내가 나옴. 실행 도중 꺼졌으면 다음에 켤 때 그 실행 기록을 실패로 닫음 |
+| `pnpm runner` | 내 PC 실행 프로그램. 로그인 토큰만 `%APPDATA%\TestOrbit\runner.json`에 저장(비밀번호는 저장 안 함, 만료되면 다시 물음). 20초마다 상태(Ego·Claude·git 버전)를 알리고, 내 일감(단계 만들기, 테스트 실행, 전체 실행)을 받아 하나씩 처리. 클릭 단계는 대상 위로 마우스를 옮겨 0.5초 멈춘 뒤 눌러서 녹화에 클릭 자리가 남음. 끄려면 `Ctrl+C`. 꺼져 있으면 화면의 "테스트 단계 만들기"와 "실행"이 잠기고 안내가 나옴. 실행 도중 꺼졌으면 다음에 켤 때 그 실행 기록을 실패로 닫음 |
 | `pnpm pb` | PocketBase 띄우기. `pocketbase/pb_migrations`의 규칙 변경을 자동으로 적용하고 `pocketbase/pb_hooks`의 훅(멤버 넣기·빼기)을 읽음 |
 | `pnpm build` | 타입 검사(화면, 서버) 후 Next로 화면 빌드(`.next/`) |
 | `pnpm start` | 빌드한 화면을 http://localhost:5180 에 띄움 (로컬 서버는 따로 `pnpm server`) |
@@ -142,6 +142,7 @@ runner/               내 PC 실행 프로그램 (pnpm runner)
   login.ts, config.ts 로그인과 토큰 저장(%APPDATA%\TestOrbit\runner.json)
   heartbeat.ts        20초마다 runners 레코드에 상태
   jobs.ts             내 일감 실시간 구독, 한 번에 하나, 취소, 켜질 때 남은 일감 정리 (테스트 있음)
+  batch.ts            전체 실행: 테스트를 순서대로(실패해도 계속, 그 사이 고친 테스트는 건너뜀), 멈추기, 켜질 때 남은 전체 실행 닫기
   run.ts              테스트 실행: 단계를 다시 읽어 지문·위험 단어 검사 → runs 만들기 → Ego → 진행·사진·스크린샷 올리기 → 끝남
   receiver.ts         Ego 안의 실행 스크립트가 보내는 진행 이벤트를 받는 곳(127.0.0.1, 실행마다 토큰)
   egoRun.ts           Ego 안에서 도는 실행 스크립트 (실시간 화면 프레임, 단계별 스크린샷). 로컬 서버도 가져다 씀
