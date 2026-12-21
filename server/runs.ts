@@ -63,7 +63,7 @@ export async function startRun(input: { title: string; url: string; steps: Step[
   await writeFile(join(runDir(id), 'input.json'), JSON.stringify({ url: input.url, steps: input.steps }), 'utf8')
   await saveRun(record)
 
-  const child = runEgoScript(join(import.meta.dirname, 'runner.ts'), {
+  const child = runEgoScript(join(import.meta.dirname, '..', 'runner', 'egoRun.ts'), {
     runId: id,
     dir: runDir(id).replaceAll('\\', '/'),
     post: `http://127.0.0.1:${port}/internal/runs/${id}/events`,
