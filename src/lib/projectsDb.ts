@@ -59,10 +59,13 @@ export function withLastRuns<P extends { tests: TestSummary[] }>(p: P, runs: Pic
   return { ...p, tests }
 }
 
-const nameOf =(u: RecordModel | undefined) => (u ? u.name || u.email || undefined : undefined)
+/** PocketBase 날짜("2026-12-21 04:00:00.123Z")를 ISO 모양으로. new Date()가 어느 브라우저에서나 읽는다 */
+const iso = (d: string) => (d ? d.replace(' ', 'T') : d)
+
+const nameOf = (u: RecordModel | undefined) => (u ? u.name || u.email || undefined : undefined)
 
 function toTest(r: RecordModel): PbTest {
-  return { id: r.id, title: r.title, url: r.url, steps: r.steps ?? [], createdAt: r.created, updatedAt: r.updated, updatedByName: nameOf(r.expand?.updatedBy) }
+  return { id: r.id, title: r.title, url: r.url, steps: r.steps ?? [], createdAt: iso(r.created), updatedAt: iso(r.updated), updatedByName: nameOf(r.expand?.updatedBy) }
 }
 
 function toView(r: RecordModel, tests: RecordModel[]): PbProjectView {
@@ -75,7 +78,7 @@ function toView(r: RecordModel, tests: RecordModel[]): PbProjectView {
     members: members.map((u) => ({ id: u.id, name: u.name ?? '', email: u.email ?? '' })),
     sourceRepo: r.sourceRepo ? (r.sourceBranch ? { repo: r.sourceRepo, branch: r.sourceBranch } : { repo: r.sourceRepo }) : undefined,
     setupSteps: Array.isArray(r.setupSteps) && r.setupSteps.length ? r.setupSteps : undefined,
-    createdAt: r.created,
+    createdAt: iso(r.created),
     tests: orderTests(tests.map(toTest), r.testOrder),
   }
 }

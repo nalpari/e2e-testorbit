@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useParams } from 'next/navigation'
-import type { ProjectView } from '../../shared/project.ts'
 import { Crumb } from '../components/RunCrumb'
 import { testState } from '../lib/testState'
 import { DangerConfirm, StepPreview } from '../components/StepPreview'
 import { btn } from '../components/styles'
 import { Loading, Panel, StatusBadge } from '../components/ui'
 import { api } from '../lib/api'
+import { db } from '../lib/pb'
+import { pbErrorMessage } from '../lib/pbErrors'
+import { withLastRuns, type PbProjectView } from '../lib/projectsDb'
 import { useServerStatus } from '../lib/serverStatus'
 import { formatClock } from '../lib/timeline'
 import { useRunTest } from '../lib/useRunTest'
@@ -20,23 +22,27 @@ export function TestDetail() {
   const { pid = '', tid = '' } = useParams<{ pid: string; tid: string }>()
   const router = useRouter()
   const status = useServerStatus()
-  const [view, setView] = useState<ProjectView | null>(null)
+  const [view, setView] = useState<PbProjectView | null>(null)
   const [runs, setRuns] = useState<RunSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const runner = useRunTest(pid, tid)
 
   useEffect(() => {
-    api<ProjectView>(`/projects/${pid}`).then(setView, (e: Error) => setError(e.message))
-    api<RunSummary[]>('/runs').then((all) => setRuns(all.filter((r) => r.testId === tid)), (e: Error) => setError(e.message))
+    db.getProject(pid).then(setView, (e: unknown) => setError(pbErrorMessage(e)))
+    // 실행 기록은 로컬 서버에 있다. 서버가 꺼져 있어도 테스트는 보이게 기록 칸만 비운다
+    api<RunSummary[]>('/runs').then(
+      (all) => setRuns(all.filter((r) => r.testId === tid)),
+      () => setRuns([]),
+    )
   }, [pid, tid])
 
   async function remove() {
     try {
-      await api(`/projects/${pid}/tests/${tid}`, undefined, 'DELETE')
+      await db.deleteTest(tid)
       router.push(`/app/projects/${pid}`)
     } catch (e) {
-      setError((e as Error).message)
+      setError(pbErrorMessage(e))
     }
   }
 
@@ -55,7 +61,7 @@ export function TestDetail() {
   }
 
   const egoReady = status !== null && status !== 'offline' && !!status.ego
-  const state = testState(test)
+  const state = testState(withLastRuns({ tests: [test] }, runs).tests[0])
 
   return (
     <div className="flex flex-col gap-5">
@@ -67,6 +73,10 @@ export function TestDetail() {
             <TestBadge state={state} />
           </div>
           <p className="mt-1 truncate font-mono text-caption text-mute">{test.url}</p>
+          <p className="mt-1 text-caption text-mute">
+            마지막 수정 {test.updatedByName ? `${test.updatedByName} · ` : ''}
+            {dateFmt.format(new Date(test.updatedAt))}
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" className="h-10 rounded-full px-3 text-body text-mute transition-colors hover:bg-raised hover:text-fail" onClick={() => setConfirmDelete(true)}>

@@ -1,7 +1,7 @@
 // 테스트 만들기·편집. 프로젝트 안에서 열리며, 저장하면 그 프로젝트의 궤도에 행성이 생긴다.
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import type { ProjectView, TestCase } from '../../shared/project.ts'
+import type { TestCase } from '../../shared/project.ts'
 import { isHttpUrl, newStepId, stepError, type Step } from '../../shared/steps.ts'
 import { Crumb } from '../components/RunCrumb'
 import { StepEditor } from '../components/StepEditor'
@@ -9,16 +9,19 @@ import { StepPreview } from '../components/StepPreview'
 import { btn, field } from '../components/styles'
 import { Loading, Spinner, Panel, StepNode } from '../components/ui'
 import { api } from '../lib/api'
+import { db } from '../lib/pb'
+import { pbErrorMessage } from '../lib/pbErrors'
+import type { PbProjectView } from '../lib/projectsDb'
 import { useLeaveGuard } from '../lib/useLeaveGuard'
 import { examplePrompt } from '../mocks/data'
 
 
 export function NewTest() {
   const { pid = '', tid } = useParams<{ pid: string; tid?: string }>()
-  const [project, setProject] = useState<ProjectView | null>(null)
+  const [project, setProject] = useState<PbProjectView | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    api<ProjectView>(`/projects/${pid}`).then(setProject, (e: Error) => setError(e.message))
+    db.getProject(pid).then(setProject, (e: unknown) => setError(pbErrorMessage(e)))
   }, [pid])
   if (error) return <p role="alert" className="text-body text-fail">{error}</p>
   if (!project) return <Loading>프로젝트를 불러오는 중입니다.</Loading>
@@ -28,7 +31,7 @@ export function NewTest() {
   return <TestForm key={tid ?? 'new'} project={project} test={test} />
 }
 
-function TestForm({ project, test }: { project: ProjectView; test?: TestCase }) {
+function TestForm({ project, test }: { project: PbProjectView; test?: TestCase }) {
   const router = useRouter()
   const [name, setName] = useState(test?.title ?? '')
   const [url, setUrl] = useState(test?.url ?? project.url)
@@ -121,10 +124,11 @@ function TestForm({ project, test }: { project: ProjectView; test?: TestCase }) 
     // 이름을 비우면 테스트할 내용의 앞부분을 이름으로 쓴다
     const title = name.trim() || prompt.trim().slice(0, 40) || steps[0].title
     try {
-      const saved = await api<TestCase>(test ? `/projects/${project.id}/tests/${test.id}` : `/projects/${project.id}/tests`, { title, url, steps })
-      router.push(`/app/projects/${project.id}/tests/${saved.id}`)
+      // 저장 전 검사(cleanTest)는 db.saveTest가 한다. 틀리면 한국어 문구로 거절된다
+      const id = await db.saveTest(project.id, { title, url, steps }, test?.id)
+      router.push(`/app/projects/${project.id}/tests/${id}`)
     } catch (err) {
-      setNotice((err as Error).message)
+      setNotice(pbErrorMessage(err))
       setSaving(false)
     }
   }
