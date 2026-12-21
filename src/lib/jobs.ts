@@ -59,3 +59,45 @@ export async function requestGenerate(pb: PocketBase, input: { projectId: string
       .catch((e: unknown) => finish(() => reject(e)))
   })
 }
+
+/**
+ * 테스트 하나 실행. 실행 프로그램이 단계를 다시 읽어 검사한 뒤 실행 기록(runs)을 만들고 일감에 그 id를 적으면 바로 돌려준다
+ * (실행 화면이 그 기록을 실시간으로 보여 준다). 실행 프로그램이 거절하면(단계가 바뀜, 위험 단어 확인 없음) 그 이유로 실패한다
+ */
+export async function requestRun(pb: PocketBase, input: { projectId: string; testId: string; fingerprint: string; confirmDanger: boolean }): Promise<string> {
+  const jobs = pb.collection('jobs')
+  const job = await jobs.create(
+    {
+      kind: 'run',
+      project: input.projectId,
+      test: input.testId,
+      requestedBy: pb.authStore.record?.id,
+      status: 'queued',
+      input: { fingerprint: input.fingerprint, confirmDanger: input.confirmDanger },
+    },
+    { requestKey: null },
+  )
+  return new Promise<string>((resolve, reject) => {
+    let finished = false
+    let unsub: (() => Promise<void>) | null = null
+    const finish = (settle: () => void) => {
+      if (finished) return
+      finished = true
+      void unsub?.().catch(() => {})
+      settle()
+    }
+    const check = (r: RecordModel) => {
+      if (r.run) finish(() => resolve(r.run as string))
+      else if (r.status === 'failed') finish(() => reject(new Error(r.error || '실행 프로그램이 이유를 남기지 않았습니다.')))
+      else if (r.status === 'cancelled') finish(() => reject(abortError()))
+    }
+    jobs
+      .subscribe(job.id, (e) => check(e.record))
+      .then((stop) => {
+        unsub = stop
+        if (finished) return void stop().catch(() => {})
+        return jobs.getOne(job.id, { requestKey: null }).then(check)
+      })
+      .catch((e: unknown) => finish(() => reject(e)))
+  })
+}

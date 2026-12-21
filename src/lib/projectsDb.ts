@@ -19,6 +19,8 @@ export interface Member {
 
 /** 화면용 테스트. 마지막으로 고친 사람의 이름이 붙는다(그 사람이 지금도 멤버일 때만) */
 export interface PbTest extends TestSummary {
+  /** 마지막으로 고친 사람(회원 id) */
+  updatedBy: string
   updatedByName?: string
 }
 
@@ -27,6 +29,9 @@ export interface PbProjectView extends Omit<ProjectView, 'tests'> {
   owner: string
   members: Member[]
   tests: PbTest[]
+  /** 공통 시작 단계를 마지막으로 고친 사람(회원 id)과 때(ISO) */
+  setupUpdatedBy?: string
+  setupUpdatedAt?: string
 }
 
 // 같은 요청이 겹쳐도 SDK가 앞 요청을 취소하지 않게 한다(React 개발 모드는 화면을 두 번 그려 같은 요청을 두 번 보낸다)
@@ -65,7 +70,7 @@ const iso = (d: string) => (d ? d.replace(' ', 'T') : d)
 const nameOf = (u: RecordModel | undefined) => (u ? u.name || u.email || undefined : undefined)
 
 function toTest(r: RecordModel): PbTest {
-  return { id: r.id, title: r.title, url: r.url, steps: r.steps ?? [], createdAt: iso(r.created), updatedAt: iso(r.updated), updatedByName: nameOf(r.expand?.updatedBy) }
+  return { id: r.id, title: r.title, url: r.url, steps: r.steps ?? [], createdAt: iso(r.created), updatedAt: iso(r.updated), updatedBy: r.updatedBy, updatedByName: nameOf(r.expand?.updatedBy) }
 }
 
 function toView(r: RecordModel, tests: RecordModel[]): PbProjectView {
@@ -79,6 +84,8 @@ function toView(r: RecordModel, tests: RecordModel[]): PbProjectView {
     sourceRepo: r.sourceRepo ? (r.sourceBranch ? { repo: r.sourceRepo, branch: r.sourceBranch } : { repo: r.sourceRepo }) : undefined,
     setupSteps: Array.isArray(r.setupSteps) && r.setupSteps.length ? r.setupSteps : undefined,
     createdAt: iso(r.created),
+    setupUpdatedBy: r.setupUpdatedBy || undefined,
+    setupUpdatedAt: r.setupUpdatedAt ? iso(r.setupUpdatedAt) : undefined,
     tests: orderTests(tests.map(toTest), r.testOrder),
   }
 }
