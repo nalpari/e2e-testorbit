@@ -22,7 +22,7 @@ const SAVE_MS = 500
 /** Ego 실행 스크립트 띄우기. signal이 끊기면 프로세스 트리를 끝낸다. 테스트는 가짜를 넣는다 */
 export type Launch = (cfg: { runId: string; dir: string; post: string; token: string }, signal: AbortSignal) => Promise<void>
 
-const egoLaunch: Launch = async (cfg, signal) => {
+export const egoLaunch: Launch = async (cfg, signal) => {
   const child = runEgoScript(join(import.meta.dirname, 'egoRun.ts'), cfg)
   killOnAbort(child, signal)
   await waitForExit(child)
@@ -134,52 +134,69 @@ class LiveRun {
   }
 }
 
+/**
+ * 테스트 하나 실행. 단계를 다시 읽어 검사 → 실행 기록 만들기 → Ego → 이벤트 반영 → 다 올린 뒤 끝남. 실행 기록 id를 돌려준다.
+ * 테스트 하나 실행 일감(runJobHandler)과 전체 실행(runner/batch.ts)이 같이 쓴다
+ */
+export async function runTest(
+  pb: PocketBase,
+  receiver: Receiver,
+  launch: Launch,
+  input: { jobId?: string; projectId: string; testId: string; batchId?: string; fingerprint: string; confirmDanger: boolean },
+  signal: AbortSignal,
+): Promise<string> {
+  // 1) 단계를 PocketBase에서 다시 읽어 검사한다(누른 뒤 다른 멤버가 고쳤을 수 있다)
+  const [test, project] = await Promise.all([pb.collection('tests').getOne(input.testId), pb.collection('projects').getOne(input.projectId)])
+  const setup = Array.isArray(project.setupSteps) && project.setupSteps.length ? (project.setupSteps as Step[]) : undefined
+  const steps = withSetup(setup, test.steps as Step[])
+  if (stepsFingerprint(steps) !== input.fingerprint) throw new Error(CHANGED)
+  if (findDangerWords(steps).length && !input.confirmDanger) throw new Error(NEEDS_CONFIRM)
+
+  // 2) 실행 기록을 만들고 일감에 잇는다(화면이 이 id로 실행 화면을 연다)
+  const runSteps: RunStep[] = steps.map((s) => ({ ...s, action: describeStep(s) }))
+  const run = await pb.collection('runs').create({
+    project: input.projectId,
+    test: input.testId,
+    requestedBy: pb.authStore.record!.id,
+    ...(input.batchId ? { batch: input.batchId } : {}),
+    title: test.title,
+    url: test.url,
+    status: 'running',
+    startedAt: new Date().toISOString(),
+    durationSec: 0,
+    stepCount: steps.length,
+    steps: runSteps,
+    logs: [],
+  })
+  if (input.jobId) await pb.collection('jobs').update(input.jobId, { run: run.id })
+
+  // 3) Ego 실행 스크립트를 띄우고 이벤트를 받는다
+  const dir = join(tmpdir(), `testorbit-run-${run.id}`)
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'input.json'), JSON.stringify({ url: test.url, steps }), 'utf8')
+  const live = new LiveRun(pb, run.id, dir, runSteps)
+  const route = receiver.open(run.id, (ev) => live.apply(ev))
+  try {
+    await launch({ runId: run.id, dir: dir.replaceAll('\\', '/'), post: route.post, token: route.token }, signal)
+    if (signal.aborted) live.log('error', STOPPED_BY_USER)
+  } catch (e) {
+    if (!live.ended) live.log('error', signal.aborted ? STOPPED_BY_USER : `Ego 실행이 비정상 종료되었습니다: ${(e as Error).message}`)
+  } finally {
+    route.close()
+  }
+
+  // 4) 남은 사진을 다 올린 뒤 끝남으로
+  await live.finish()
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  return run.id
+}
+
+/** run 일감: 테스트 하나 실행 */
 export function runJobHandler(pb: PocketBase, receiver: Receiver, launch: Launch = egoLaunch): JobHandler {
   return async (job: RecordModel, signal: AbortSignal) => {
-    // 1) 단계를 PocketBase에서 다시 읽어 검사한다(누른 뒤 다른 멤버가 고쳤을 수 있다)
-    const [test, project] = await Promise.all([pb.collection('tests').getOne(job.test), pb.collection('projects').getOne(job.project)])
-    const setup = Array.isArray(project.setupSteps) && project.setupSteps.length ? (project.setupSteps as Step[]) : undefined
-    const steps = withSetup(setup, test.steps as Step[])
     const input = (job.input ?? {}) as { fingerprint?: string; confirmDanger?: boolean }
-    if (stepsFingerprint(steps) !== input.fingerprint) throw new Error(CHANGED)
-    if (findDangerWords(steps).length && input.confirmDanger !== true) throw new Error(NEEDS_CONFIRM)
-
-    // 2) 실행 기록을 만들고 일감에 잇는다(화면이 이 id로 실행 화면을 연다)
-    const runSteps: RunStep[] = steps.map((s) => ({ ...s, action: describeStep(s) }))
-    const run = await pb.collection('runs').create({
-      project: job.project,
-      test: job.test,
-      requestedBy: pb.authStore.record!.id,
-      title: test.title,
-      url: test.url,
-      status: 'running',
-      startedAt: new Date().toISOString(),
-      durationSec: 0,
-      stepCount: steps.length,
-      steps: runSteps,
-      logs: [],
-    })
-    await pb.collection('jobs').update(job.id, { run: run.id })
-
-    // 3) Ego 실행 스크립트를 띄우고 이벤트를 받는다
-    const dir = join(tmpdir(), `testorbit-run-${run.id}`)
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, 'input.json'), JSON.stringify({ url: test.url, steps }), 'utf8')
-    const live = new LiveRun(pb, run.id, dir, runSteps)
-    const route = receiver.open(run.id, (ev) => live.apply(ev))
-    try {
-      await launch({ runId: run.id, dir: dir.replaceAll('\\', '/'), post: route.post, token: route.token }, signal)
-      if (signal.aborted) live.log('error', STOPPED_BY_USER)
-    } catch (e) {
-      if (!live.ended) live.log('error', signal.aborted ? STOPPED_BY_USER : `Ego 실행이 비정상 종료되었습니다: ${(e as Error).message}`)
-    } finally {
-      route.close()
-    }
-
-    // 4) 남은 사진을 다 올린 뒤 끝남으로
-    await live.finish()
-    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    return { runId: run.id }
+    const runId = await runTest(pb, receiver, launch, { jobId: job.id, projectId: job.project, testId: job.test, fingerprint: input.fingerprint ?? '', confirmDanger: input.confirmDanger === true }, signal)
+    return { runId }
   }
 }
 
