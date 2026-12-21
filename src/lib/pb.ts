@@ -1,11 +1,15 @@
 import PocketBase, { getTokenPayload } from 'pocketbase'
 import { AUTH_COOKIE } from './authGate'
+import { createProjectsDb } from './projectsDb'
 
 /** PocketBase 주소. 다른 곳의 PocketBase를 쓰려면 NEXT_PUBLIC_PB_URL 을 준다 */
 export const PB_URL = process.env.NEXT_PUBLIC_PB_URL ?? 'http://127.0.0.1:8090'
 
 /** 화면 전체가 함께 쓰는 PocketBase 연결 하나. 로그인 상태는 브라우저 localStorage 에 저장된다 */
 export const pb = new PocketBase(PB_URL)
+
+/** 프로젝트·테스트 읽고 쓰기(화면은 이것만 쓴다) */
+export const db = createProjectsDb(pb)
 
 // 로그인 상태가 바뀔 때마다 토큰의 만료 시각만 testorbit_auth 쿠키에 적는다. Next 서버(src/proxy.ts)가 이 쿠키를 보고
 // 로그인 화면으로 보낼지 정한다. 토큰 자체는 localStorage 에만 둔다. 쿠키는 포트를 가리지 않고 localhost 의

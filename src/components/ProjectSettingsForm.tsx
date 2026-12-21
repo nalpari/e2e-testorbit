@@ -1,14 +1,28 @@
-// 프로젝트 설정: 이름·주소·소스(로컬 폴더나 GitHub)·공통 시작 단계. 주소를 바꾸면 테스트 주소도 따라가므로 저장 전에 한 번 묻는다.
+// 프로젝트 설정: 이름·주소·GitHub 저장소·공통 시작 단계. 주소를 바꾸면 테스트 주소도 따라가므로 저장 전에 한 번 묻는다.
+// 멤버는 누구나 고칠 수 있고, 프로젝트 지우기는 주인에게만 보인다(PocketBase 규칙도 주인만 허락한다).
 import { useState, type FormEvent } from 'react'
-import type { ProjectView } from '../../shared/project.ts'
 import { newStepId, stepError, type Step } from '../../shared/steps.ts'
-import { api } from '../lib/api'
-import { sourcePayload, sourceValue } from '../lib/source'
+import { db } from '../lib/pb'
+import { pbErrorMessage } from '../lib/pbErrors'
+import type { PbProjectView } from '../lib/projectsDb'
+import { sourceValue } from '../lib/source'
 import { SourceField } from './SourceField'
 import { StepEditor } from './StepEditor'
 import { btn, field } from './styles'
 
-export function ProjectSettingsForm({ project, onSaved, onCancel }: { project: ProjectView; onSaved: () => void; onCancel: () => void }) {
+export function ProjectSettingsForm({
+  project,
+  me,
+  onSaved,
+  onCancel,
+  onDeleted,
+}: {
+  project: PbProjectView
+  me: string
+  onSaved: () => void
+  onCancel: () => void
+  onDeleted: () => void
+}) {
   const [name, setName] = useState(project.name)
   const [url, setUrl] = useState(project.url)
   const [source, setSource] = useState(() => sourceValue(project))
@@ -29,10 +43,23 @@ export function ProjectSettingsForm({ project, onSaved, onCancel }: { project: P
     setSaving(true)
     setError(null)
     try {
-      await api(`/projects/${project.id}`, { name, url, ...sourcePayload(source), setupSteps: setup })
+      await db.updateProject(project, { name, url, sourceRepo: source.repo, sourceBranch: source.branch, setupSteps: setup })
       onSaved()
     } catch (err) {
-      setError((err as Error).message)
+      setError(pbErrorMessage(err))
+      setSaving(false)
+    }
+  }
+
+  async function remove() {
+    if (!confirm(`「${project.name}」과 테스트 ${project.tests.length}개를 지웁니다. 되돌릴 수 없습니다.`)) return
+    setSaving(true)
+    setError(null)
+    try {
+      await db.deleteProject(project.id)
+      onDeleted()
+    } catch (err) {
+      setError(pbErrorMessage(err))
       setSaving(false)
     }
   }
@@ -52,7 +79,7 @@ export function ProjectSettingsForm({ project, onSaved, onCancel }: { project: P
         <input id="ps-url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} className={`${field} h-11 font-mono text-body`} />
         <p className="mt-1.5 text-caption text-mute">바꾸면 테스트들의 시작 주소도 같이 바뀝니다.</p>
       </div>
-      <SourceField id="ps-dir" url={url} value={source} onChange={setSource} />
+      <SourceField id="ps-repo" value={source} onChange={setSource} />
       <fieldset className="md:col-span-3">
         <legend className="text-body font-medium text-ink-2">
           공통 시작 단계 <span className="font-normal text-mute">(선택)</span>
@@ -83,6 +110,11 @@ export function ProjectSettingsForm({ project, onSaved, onCancel }: { project: P
         <button type="button" className={btn.secondary} onClick={onCancel}>
           취소
         </button>
+        {project.owner === me && (
+          <button type="button" className={`${btn.secondary} ml-auto`} disabled={saving} onClick={remove}>
+            프로젝트 지우기
+          </button>
+        )}
       </div>
       {error && (
         <p role="alert" className="text-meta text-fail md:col-span-3">

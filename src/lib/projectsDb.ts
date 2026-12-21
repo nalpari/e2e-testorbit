@@ -6,6 +6,7 @@ import type PocketBase from 'pocketbase'
 import type { RecordModel } from 'pocketbase'
 import { exampleProject } from '../../shared/example.ts'
 import { reorderedTests, retargetTests, type ProjectView, type TestCase, type TestSummary } from '../../shared/project.ts'
+import type { RunRecord } from '../../shared/run.ts'
 import { isHttpUrl, type Step } from '../../shared/steps.ts'
 import { cleanRepoInput, cleanSetup, cleanTest } from '../../shared/validate.ts'
 
@@ -21,8 +22,8 @@ export interface PbTest extends TestSummary {
   updatedByName?: string
 }
 
-/** 화면용 프로젝트. 전체 실행 기록(batch)은 아직 없다(3단계) */
-export interface PbProjectView extends Omit<ProjectView, 'tests' | 'batch'> {
+/** 화면용 프로젝트. 전체 실행 기록(batch)은 PocketBase에 없어서 아직 비어 있다(실행은 3단계) */
+export interface PbProjectView extends Omit<ProjectView, 'tests'> {
   owner: string
   members: Member[]
   tests: PbTest[]
@@ -49,7 +50,16 @@ export function orderTests<T extends { id: string; createdAt: string }>(tests: T
   return [...out, ...byCreated.filter((t) => left.has(t.id))]
 }
 
-const nameOf = (u: RecordModel | undefined) => (u ? u.name || u.email || undefined : undefined)
+/** 로컬 서버의 실행 기록(최근 것부터)에서 테스트마다 마지막 실행을 붙인다 */
+export function withLastRuns<P extends { tests: TestSummary[] }>(p: P, runs: Pick<RunRecord, 'id' | 'testId' | 'status' | 'startedAt' | 'durationSec'>[]): P {
+  const tests = p.tests.map((t) => {
+    const last = runs.find((r) => r.testId === t.id)
+    return last ? { ...t, lastRun: { id: last.id, status: last.status, startedAt: last.startedAt, durationSec: last.durationSec } } : t
+  })
+  return { ...p, tests }
+}
+
+const nameOf =(u: RecordModel | undefined) => (u ? u.name || u.email || undefined : undefined)
 
 function toTest(r: RecordModel): PbTest {
   return { id: r.id, title: r.title, url: r.url, steps: r.steps ?? [], createdAt: r.created, updatedAt: r.updated, updatedByName: nameOf(r.expand?.updatedBy) }

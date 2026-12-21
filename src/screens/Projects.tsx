@@ -1,19 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import type { ProjectView } from '../../shared/project.ts'
 import { btn, field } from '../components/styles'
 import { Loading, Panel } from '../components/ui'
-import { api } from '../lib/api'
+import { db } from '../lib/pb'
+import { pbErrorMessage } from '../lib/pbErrors'
+import type { PbProjectView } from '../lib/projectsDb'
 import { testState } from '../lib/testState'
 import { SourceField } from '../components/SourceField'
-import { sourcePayload, sourceValue } from '../lib/source'
+import { sourceValue } from '../lib/source'
 
 const dateFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 export function Projects() {
   const router = useRouter()
-  const [projects, setProjects] = useState<ProjectView[] | null>(null)
+  const [projects, setProjects] = useState<PbProjectView[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -22,23 +23,17 @@ export function Projects() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
-
   useEffect(() => {
-    api<ProjectView[]>('/projects').then(
-      (list) => {
-        setProjects(list)
-      },
-      (e: Error) => setError(e.message),
-    )
+    db.listProjects().then(setProjects, (e: unknown) => setError(pbErrorMessage(e)))
   }, [])
 
   async function handleExample() {
     setSaving(true)
     try {
-      const p = await api<{ id: string }>('/projects/example', {})
-      router.push(`/app/projects/${p.id}`)
+      const id = await db.createExampleProject()
+      router.push(`/app/projects/${id}`)
     } catch (e) {
-      setError((e as Error).message)
+      setError(pbErrorMessage(e))
       setSaving(false)
     }
   }
@@ -48,10 +43,10 @@ export function Projects() {
     setSaving(true)
     setFormError(null)
     try {
-      const p = await api<{ id: string }>('/projects', { name, url, ...sourcePayload(source) })
-      router.push(`/app/projects/${p.id}`)
+      const id = await db.createProject({ name, url, sourceRepo: source.repo, sourceBranch: source.branch })
+      router.push(`/app/projects/${id}`)
     } catch (err) {
-      setFormError((err as Error).message)
+      setFormError(pbErrorMessage(err))
       setSaving(false)
     }
   }
@@ -86,7 +81,7 @@ export function Projects() {
               </label>
               <input id="p-url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://localhost:5173" className={`${field} h-11 font-mono text-body`} />
             </div>
-            <SourceField id="p-dir" url={url} value={source} onChange={setSource} />
+            <SourceField id="p-repo" value={source} onChange={setSource} />
             <div className="flex gap-2 md:col-span-3">
               <button type="submit" className={btn.primary} disabled={saving || !name.trim()}>
                 {saving ? '만드는 중…' : '만들기'}
@@ -108,7 +103,7 @@ export function Projects() {
 
       {projects.length === 0 ? (
         <div className="flex flex-col items-center gap-4 py-10">
-          <p className="text-center text-body text-mute">아직 프로젝트가 없습니다. 위에서 첫 프로젝트를 만들어 보세요.</p>
+          <p className="text-center text-body text-mute">아직 프로젝트가 없습니다. 새로 만들거나, 프로젝트 주인에게 이메일로 넣어 달라고 하세요.</p>
           <button type="button" className={btn.secondary} disabled={saving} onClick={handleExample}>
             예시 프로젝트 만들기
           </button>

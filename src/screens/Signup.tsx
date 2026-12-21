@@ -31,7 +31,8 @@ export function Signup() {
     setBusy(true)
     try {
       // 가입한 뒤 바로 로그인까지 한다 (연습 때 PowerShell로 두 번 하던 것)
-      await pb.collection('users').create({ email, password, passwordConfirm, name })
+      // emailVisibility: 같은 프로젝트 멤버에게 이메일이 보이게(멤버 목록). 그 밖의 사람은 규칙상 회원 자체가 안 보인다
+      await pb.collection('users').create({ email, password, passwordConfirm, name, emailVisibility: true })
       await pb.collection('users').authWithPassword(email, password)
       //router.replace('/app')
       router.replace(safeNext(new URLSearchParams(location.search).get('next')))

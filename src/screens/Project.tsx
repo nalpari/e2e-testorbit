@@ -1,26 +1,41 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { batchChanges, type ProjectView, type TestSummary } from '../../shared/project.ts'
+import type { RunRecord } from '../../shared/run.ts'
 import { CopyButton } from '../components/CopyButton'
+import { MembersPanel } from '../components/MembersPanel'
 import { ProjectSettingsForm } from '../components/ProjectSettingsForm'
 import { Crumb } from '../components/RunCrumb'
 import { DangerConfirm } from '../components/StepPreview'
 import { btn } from '../components/styles'
 import { Loading, Panel, StatusBadge } from '../components/ui'
 import { api, type ApiError, type DangerItem } from '../lib/api'
+import { db } from '../lib/pb'
+import { pbErrorMessage } from '../lib/pbErrors'
+import { withLastRuns, type PbProjectView } from '../lib/projectsDb'
 import { useServerStatus } from '../lib/serverStatus'
 import { batchSummaryText } from '../lib/summary'
 import { BATCH_STARTED_EVENT } from '../lib/useBatchNotify'
 import { testState, type TestState } from '../lib/testState'
+import { useAuthUser } from '../lib/useAuthUser'
 
 const dateFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const DISMISSED_KEY = 'testorbit.dismissedBatch'
 
+/** 프로젝트(PocketBase) + 테스트마다 마지막 실행(로컬 서버). 실행 기록을 못 읽어도 프로젝트는 보여 준다 */
+async function fetchView(pid: string): Promise<PbProjectView> {
+  type RunSummary = Pick<RunRecord, 'id' | 'testId' | 'status' | 'startedAt' | 'durationSec'>
+  const [p, runs] = await Promise.all([db.getProject(pid), api<RunSummary[]>('/runs').catch((): RunSummary[] => [])])
+  return withLastRuns(p, runs)
+}
+
 export function Project() {
   const pid = useParams<{ pid: string }>().pid ?? ''
+  const router = useRouter()
+  const me = useAuthUser()?.id ?? ''
   const status = useServerStatus()
-  const [view, setView] = useState<ProjectView | null>(null)
+  const [view, setView] = useState<PbProjectView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [danger, setDanger] = useState<DangerItem[] | null>(null)
   const [starting, setStarting] = useState(false)
@@ -37,12 +52,12 @@ export function Project() {
   useEffect(() => {
     let alive = true
     const load = () =>
-      api<ProjectView>(`/projects/${pid}`).then(
+      fetchView(pid).then(
         (v) => {
           if (!alive) return
           setView(v)
         },
-        (e: Error) => alive && setError(e.message),
+        (e: unknown) => alive && setError(pbErrorMessage(e)),
       )
     load()
     const timer = active ? setInterval(load, 1500) : undefined
@@ -61,7 +76,7 @@ export function Project() {
       await api(`/projects/${pid}/run-all`, { confirmDanger: confirmed })
       window.dispatchEvent(new Event(BATCH_STARTED_EVENT))
       setDanger(null)
-      setView(await api<ProjectView>(`/projects/${pid}`))
+      setView(await fetchView(pid))
     } catch (e) {
       const err = e as ApiError
       if (err.danger) setDanger(err.danger)
@@ -73,7 +88,7 @@ export function Project() {
 
   async function stop() {
     await api(`/projects/${pid}/stop`, {}).catch((e: Error) => setNotice(e.message))
-    setView(await api<ProjectView>(`/projects/${pid}`))
+    setView(await fetchView(pid).catch(() => view))
   }
 
   /** 테스트 i번을 위(-1)나 아래(1)로. 전체 실행 차례도 같이 바뀐다 */
@@ -81,10 +96,10 @@ export function Project() {
     const ids = view!.tests.map((t) => t.id)
     ;[ids[i], ids[i + dir]] = [ids[i + dir], ids[i]]
     try {
-      await api(`/projects/${pid}/order`, { testIds: ids })
-      setView(await api<ProjectView>(`/projects/${pid}`))
+      await db.reorderTests(view!, ids)
+      setView(await fetchView(pid))
     } catch (e) {
-      setNotice((e as Error).message)
+      setNotice(pbErrorMessage(e))
     }
   }
 
@@ -151,12 +166,17 @@ export function Project() {
         <Panel className="p-6">
           <ProjectSettingsForm
             project={view}
+            me={me}
             onSaved={async () => {
               setSettings(false)
-              setView(await api<ProjectView>(`/projects/${pid}`))
+              setView(await fetchView(pid).catch(() => view))
             }}
             onCancel={() => setSettings(false)}
+            onDeleted={() => router.push('/app')}
           />
+          <div className="mt-6 border-t border-line pt-6">
+            <MembersPanel project={view} me={me} onChanged={() => void fetchView(pid).then(setView, (e: unknown) => setNotice(pbErrorMessage(e)))} />
+          </div>
         </Panel>
       )}
 
