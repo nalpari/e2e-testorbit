@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-- **웹 화면(Next.js) + PocketBase + 내 PC 실행 프로그램 + 이 PC에서 도는 로컬 서버(Node)**입니다. 화면은 Next가 띄우고, 가입·로그인과 프로젝트·테스트·멤버는 PocketBase가 맡습니다. AI 단계 만들기는 내 PC 실행 프로그램(`pnpm runner`)이 PocketBase의 일감(jobs)을 받아 합니다. 실행 데이터는 아직 로컬 서버가 맡습니다(웹 + PocketBase 전환 3-1단계까지, `docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). 실행·전체 실행·원인 찾기는 아직 동작하지 않습니다. 이 기능은 아직 로컬 서버를 부르는데, 로컬 서버는 PocketBase의 프로젝트를 모릅니다(3-2~3-4에서 실행 프로그램으로 옮김). Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
+- **웹 화면(Next.js) + PocketBase + 내 PC 실행 프로그램 + 이 PC에서 도는 로컬 서버(Node)**입니다. 화면은 Next가 띄우고, 가입·로그인과 프로젝트·테스트·멤버는 PocketBase가 맡습니다. AI 단계 만들기와 테스트 실행은 내 PC 실행 프로그램(`pnpm runner`)이 PocketBase의 일감(jobs)을 받아 합니다. 실행 기록과 녹화 사진은 PocketBase(runs, frames)에 올라가서 같은 프로젝트 멤버가 실시간으로 같이 봅니다(웹 + PocketBase 전환 3-2단계까지, `docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). 전체 실행·원인 찾기·실행 기록 화면·HTML 내보내기는 아직 로컬 서버를 불러서 동작하지 않습니다(3-3, 3-4, 4단계에서 옮김). Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
 - 브라우저는 Ego 브라우저(ego lite, `ego-browser` CLI)의 기본 프로필을 씁니다. 로그인된 사이트도 그대로 쓰므로 실행 전에 단계를 꼭 검토하세요.
 - AI 단계 생성은 이 PC에 설치된 Claude Code CLI(`claude -p`)를 씁니다. API 키는 필요 없습니다.
 - 실행 기록은 `data/runs/<실행 id>/`에만 저장합니다(`run.json`, `frames/`, `screenshots/`). git에는 올라가지 않습니다.
@@ -58,7 +58,7 @@ PocketBase 관리 화면(http://127.0.0.1:8090/_/)을 보려면 처음 `pnpm pb`
 | 명령 | 하는 일 |
 | --- | --- |
 | `pnpm pb:get` | PocketBase 0.43.1 받기. 이미 있으면 건너뜀 |
-| `pnpm runner` | 내 PC 실행 프로그램. 로그인 토큰만 `%APPDATA%\TestOrbit\runner.json`에 저장(비밀번호는 저장 안 함, 만료되면 다시 물음). 20초마다 상태(Ego·Claude·git 버전)를 알리고, 내 일감을 받아 하나씩 처리. 끄려면 `Ctrl+C`. 꺼져 있으면 화면의 "테스트 단계 만들기"가 잠기고 안내가 나옴 |
+| `pnpm runner` | 내 PC 실행 프로그램. 로그인 토큰만 `%APPDATA%\TestOrbit\runner.json`에 저장(비밀번호는 저장 안 함, 만료되면 다시 물음). 20초마다 상태(Ego·Claude·git 버전)를 알리고, 내 일감(단계 만들기, 테스트 실행)을 받아 하나씩 처리. 끄려면 `Ctrl+C`. 꺼져 있으면 화면의 "테스트 단계 만들기"와 "실행"이 잠기고 안내가 나옴. 실행 도중 꺼졌으면 다음에 켤 때 그 실행 기록을 실패로 닫음 |
 | `pnpm pb` | PocketBase 띄우기. `pocketbase/pb_migrations`의 규칙 변경을 자동으로 적용하고 `pocketbase/pb_hooks`의 훅(멤버 넣기·빼기)을 읽음 |
 | `pnpm build` | 타입 검사(화면, 서버) 후 Next로 화면 빌드(`.next/`) |
 | `pnpm start` | 빌드한 화면을 http://localhost:5180 에 띄움 (로컬 서버는 따로 `pnpm server`) |
@@ -118,8 +118,8 @@ Tauri 창이 같이 넣은 `node.exe`로 로컬 서버를 띄우고 그 주소�
 | `/app` | 프로젝트 목록 | 프로젝트 카드(테스트 수, 성공·실패 수, 마지막 실행). 새 프로젝트 만들기. |
 | `/app/projects/:pid` | 프로젝트 | 테스트 목록(번호, 마지막 결과, 단계 수), 줄 끝 화살표로 순서 바꾸기(전체 실행 차례). 전체 실행(순서대로 하나씩, 실패해도 계속, 멈추기)과 결과 요약. 지난 전체 실행과 비교해 새로 깨진 테스트와 다시 된 테스트를 표시. 프로젝트 설정(이름·주소·GitHub 저장소·공통 시작 단계, 주소를 바꾸면 테스트 주소도 따라감)과 멤버(주인만 이메일로 넣고 빼기, 주인만 프로젝트 지우기). 저장소는 모양(`owner/repo`, 브랜치 이름)만 검사한다. 원인 찾기 때 이 PC의 `gh` 로그인으로 그 브랜치 최신 커밋을 `data/repos`에 받아 읽는다(토큰 저장 없음). |
 | `/app/projects/:pid/tests/new`, `…/:tid/edit` | 테스트 만들기·편집 | 이름, 시작 주소, "무엇을 테스트할까요?", AI 단계 생성, 단계 편집과 직접 작성, 저장. |
-| `/app/projects/:pid/tests/:tid` | 테스트 | 마지막으로 고친 사람과 때, 단계 목록, 이 테스트의 실행 기록, 실행·편집·삭제. |
-| `/app/runs/:id/live` | 실행 화면 | 단계 진행 상황, 오른쪽 실시간 Ego 화면, 아래 로그 (SSE로 받음). |
+| `/app/projects/:pid/tests/:tid` | 테스트 | 마지막으로 고친 사람과 때, 단계 목록, 이 테스트의 실행 기록, 실행·편집·삭제. 다른 멤버가 고친 뒤 처음 실행하면 "○○님이 … 고쳤습니다. 실행할까요?"를 먼저 묻는다. |
+| `/app/runs/:id/live` | 실행 화면 | 단계 진행 상황, 오른쪽 실시간 Ego 화면, 아래 로그, 누가 돌리는지 (PocketBase 실시간 구독). 같은 프로젝트 멤버도 같이 본다. 멈추기는 돌린 사람에게만 보인다. |
 | `/app/runs/:id/result` | 실행 결과 | 성공/실패, 녹화 재생(플립북), 단계 타임라인, 실패 상세와 스크린샷, 다시 실행, HTML로 내보내기(단계·로그·스크린샷을 담은 파일 하나, 녹화는 빠짐). 실패했고 프로젝트에 소스(폴더나 GitHub)가 있으면 "원인 찾기": 이 PC의 Claude Code가 소스를 읽기만 하고(`--restricted`) 종류(앱이 깨짐/테스트가 옛 것)·원인·고칠 파일:줄·방법을 적어 줍니다. 소스는 고치지 않습니다. |
 | `/app/history` | 실행 기록 | `data/runs`의 실행 목록. 전체/성공/실패로 거르고, 전체 실행은 묶음 머리글 아래 모입니다. |
 | `/app/settings` | 설정 | 내 계정(이름, 이메일, 로그아웃), Ego 연결 상태, AI 생성 방식, 저장 위치 안내. |
@@ -135,8 +135,6 @@ server/
   analyze.ts          실패 원인 분석 (claude -p --restricted, 읽기 도구만)
   projects.ts         프로젝트·테스트 저장(data/projects.json), 전체 실행(data/batches.json), 기존 기록 자동 묶기
   runs.ts             실행 관리 (한 번에 하나, data/runs 저장, SSE 전달)
-  runner.ts           Ego 안에서 도는 실행 스크립트 (실시간 화면 프레임, 단계별 스크린샷)
-  executor.ts         단계 실행기 (테스트 있음)
   exports.ts          HTML 내보내기 저장(다운로드\TestOrbit)과 목록, 파일 이름 정리
   winshell.ts         파일 열기, 폴더에서 보기 (Windows 탐색기)
 runner/               내 PC 실행 프로그램 (pnpm runner)
@@ -144,6 +142,10 @@ runner/               내 PC 실행 프로그램 (pnpm runner)
   login.ts, config.ts 로그인과 토큰 저장(%APPDATA%\TestOrbit\runner.json)
   heartbeat.ts        20초마다 runners 레코드에 상태
   jobs.ts             내 일감 실시간 구독, 한 번에 하나, 취소, 켜질 때 남은 일감 정리 (테스트 있음)
+  run.ts              테스트 실행: 단계를 다시 읽어 지문·위험 단어 검사 → runs 만들기 → Ego → 진행·사진·스크린샷 올리기 → 끝남
+  receiver.ts         Ego 안의 실행 스크립트가 보내는 진행 이벤트를 받는 곳(127.0.0.1, 실행마다 토큰)
+  egoRun.ts           Ego 안에서 도는 실행 스크립트 (실시간 화면 프레임, 단계별 스크린샷). 로컬 서버도 가져다 씀
+  executor.ts         단계 실행기 (테스트 있음)
   generate.ts         AI 단계 생성 (시작 페이지 스냅숏 + claude -p). 로컬 서버도 가져다 씀
   snapshot.ts, ego.ts Ego CLI 호출 도우미. 로컬 서버도 가져다 씀
   tools.ts            준비물(ego-browser, claude, git) 설치 점검. 로컬 서버도 가져다 씀
@@ -156,6 +158,8 @@ pocketbase/
   projectsDb.test.ts  화면의 데이터 모듈을 진짜 PocketBase에 붙여 확인
   jobs.test.ts        일감·실행 프로그램 상태 권한 테스트
   runnerHeartbeat.test.ts, runnerJobs.test.ts, requestGenerate.test.ts  실행 프로그램과 화면의 일감 흐름을 진짜 PocketBase(실시간 구독)로 확인
+  runs.test.ts        실행 기록·녹화 사진 권한(보호 파일 포함)
+  runnerRun.test.ts, runsDb.test.ts  테스트 실행(가짜 Ego)과 화면의 실행 기록 읽기·구독
   pocketbase.exe, pb_data/  실행 파일과 데이터 — git 제외
 scripts/pb-get.ts     pnpm pb:get
 src/

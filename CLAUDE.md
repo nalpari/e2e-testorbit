@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-TestOrbit: you describe a web flow in Korean, Claude Code (`claude -p`) turns it into test steps, and the **Ego browser** (`ego-browser` CLI) runs them. A Next.js (App Router) UI talks to a local Node server on the same PC, and sign-up/login, projects, tests and members go to PocketBase 0.43.1. AI step generation goes through a PocketBase job to the per-PC runner (`pnpm runner`, `runner/`) (stage 3-1 of the web + PocketBase migration; stage 3 is split into 3-1 generate, 3-2 run + live/result screens, 3-3 batch/stop, 3-4 analyze + removing the Node server). Runs still live on the Node server until 3-2–3-4; the run, batch and failure-analysis buttons call the Node server, which does not know PocketBase projects, so they fail; that is accepted until then. The Windows desktop app (Tauri) is cancelled: it no longer builds since the Next migration, and `src-tauri/` is deleted in stage 5 of the web + PocketBase migration (`docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). All user-facing text is Korean. The target platform is Windows only: the server calls PowerShell, `explorer.exe` and `taskkill`.
+TestOrbit: you describe a web flow in Korean, Claude Code (`claude -p`) turns it into test steps, and the **Ego browser** (`ego-browser` CLI) runs them. A Next.js (App Router) UI talks to a local Node server on the same PC, and sign-up/login, projects, tests and members go to PocketBase 0.43.1. AI step generation and single test runs go through PocketBase jobs to the per-PC runner (`pnpm runner`, `runner/`); run records and recorded frames live in PocketBase (`runs`, `frames`) and members watch them live (stage 3-2 of the web + PocketBase migration; stage 3 is split into 3-1 generate, 3-2 run + live/result screens, 3-3 batch/stop, 3-4 analyze + removing the Node server). Batch, failure analysis, the history screen and HTML export still call the Node server, which does not know PocketBase projects, so they fail; that is accepted until 3-3/3-4/stage 4. The Windows desktop app (Tauri) is cancelled: it no longer builds since the Next migration, and `src-tauri/` is deleted in stage 5 of the web + PocketBase migration (`docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). All user-facing text is Korean. The target platform is Windows only: the server calls PowerShell, `explorer.exe` and `taskkill`.
 
 ## Commands
 
@@ -57,9 +57,16 @@ The package manager is pnpm (`packageManager` in `package.json`). `pnpm-lock.yam
 - POSTs must be JSON and come from a localhost Origin. The UI's `api()` helper (`src/lib/api.ts`) always sends JSON, even an empty `{}`.
 - The server never opens a path taken from a request. Open/reveal only uses paths it saved itself, through the export records in `server/exports.ts`, or `DATA_DIR`.
 
-**How a test run works:**
+**How a test run works (runner, stage 3-2):**
+1. The UI (`useRunTest`) checks the runner is on and has Ego, asks if another member edited the test since my last run (`editedByOther`), asks about danger words, then creates a `run` job with `stepsFingerprint(withSetup(setup, steps))` (`shared/fingerprint.ts`) and `confirmDanger`.
+2. `runner/run.ts` re-reads the test and project from PocketBase; a different fingerprint fails the job with "확인한 뒤 단계가 바뀌었습니다. 다시 눌러 주세요.", unconfirmed danger words fail it too. Otherwise it creates the `runs` record, writes its id to `jobs.run` (the UI opens the live screen on it), and launches `runner/egoRun.ts` in Ego.
+3. Events from Ego go to the runner's local receiver (`runner/receiver.ts`, 127.0.0.1, per-run token). Frames are uploaded one by one as `frames` records (a queue, in order); screenshots go to `runs.screenshots` (PocketBase renames files, so the stored name is written back to the step); progress is saved at most every 0.5 s. The final status is written only after every queued upload finished.
+4. Screenshots, frames and the failure snapshot are protected files: the UI opens them with a file token that `useFileToken` refreshes every 2 minutes (`fileUrl` in `src/lib/runsDb.ts`).
+5. Cancelling: killing `ego-browser` does not stop the script inside Ego, and after that its network calls go nowhere (checked 2026-12-21). So `egoRun.ts` also stops itself when the runner deletes the run's temp folder (`input.json` gone). On start the runner closes my leftover `running` records as failed (`closeOrphanRuns`).
+
+**How a test run works (old Node server, still used by batch until 3-3):**
 1. `runs.ts` starts one run at a time. It spawns `ego-browser nodejs -e "<config>; await import(runner.ts)"` via `runEgoScript` in `ego.ts`. Ego can't receive env vars or args, so config is passed as `globalThis.TESTORBIT` with non-ASCII escaped.
-2. `runner.ts` runs **inside Ego's Node**. It executes steps with `executor.ts`, records frames by CDP screenshot about every 100 ms plus pointer data, and POSTs events back to `/internal/runs/:id/events` with a per-run token.
+2. `runner/egoRun.ts` runs **inside Ego's Node**. It executes steps with `executor.ts`, records frames by CDP screenshot about every 100 ms plus pointer data, and POSTs events back to `/internal/runs/:id/events` with a per-run token.
 3. The server stores each run under `DATA_DIR/runs/<id>/` (`run.json`, `frames/`, `screenshots/`) and streams it to the UI over SSE.
 4. Ego is not Playwright. Selectors are Ego's own format (`text=…`, `loc=role:…[name="…"]`, CSS) and must match exactly one visible element.
 
