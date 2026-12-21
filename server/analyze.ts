@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunAnalysis, RunRecord } from '../shared/run.ts'
 import { describeStep } from '../shared/steps.ts'
-import { askClaude } from './generate.ts'
+import { askClaude } from '../runner/generate.ts'
 import { RUNS_DIR, saveRun } from './runs.ts'
 
 export const analysisSchema = {
