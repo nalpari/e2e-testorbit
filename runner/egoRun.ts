@@ -1,6 +1,6 @@
 // Ego 브라우저 안(`ego-browser nodejs`)에서 도는 실행 스크립트. 서버가 실행 한 번마다 하나씩 띄운다.
 // ego-browser의 출력은 끝날 때 한꺼번에 나오므로, 진행 상황은 서버로 직접 POST 한다.
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { Frame, RunnerEvent, StepResult } from '../shared/run.ts'
 import { describeStep, type Step } from '../shared/steps.ts'
 import { humanGate, humanGateMessages, runStep, StepFailure, type EgoPage } from './executor.ts'
@@ -24,9 +24,17 @@ const sec = () => Math.round((Date.now() - t0) / 100) / 10
 
 // 이벤트 순서를 지키려고 한 줄로 이어서 보낸다
 let chain: Promise<unknown> = Promise.resolve()
+// 받는 쪽이 이 실행을 닫았다(멈추기·취소). 이 스크립트는 Ego 안에서 돌아서 밖에서 ego-browser 프로세스를 끝내도 멈추지 않고,
+// 그 뒤로는 바깥과의 통신도 끊긴다(2026-12-21 확인). 그래서 실행 프로그램이 지우는 임시 폴더의 input.json이 없어졌는지도 본다
+let stopped = false
+const gone = () => access(`${cfg.dir}/input.json`).then(() => false, () => true)
+const checkStopped = async () => (stopped ||= await gone())
 function send(ev: RunnerEvent) {
   chain = chain
     .then(() => fetch(cfg.post, { method: 'POST', headers: { 'content-type': 'application/json', 'x-runner-token': cfg.token }, body: JSON.stringify(ev) }))
+    .then((res) => {
+      if (res.status === 403 || res.status === 404) stopped = true
+    })
     .catch(() => {})
 }
 const log = (level: 'info' | 'action' | 'error', text: string) => send({ type: 'log', line: { atSec: sec(), level, text } })
@@ -60,7 +68,7 @@ const recorder = (async () => {
   let last: { x: number; y: number } | undefined // 페이지가 바뀌어 위치를 모르면 마지막 위치를 유지
   let lastDown: number | undefined // 마지막으로 기록한 클릭의 시각(ms)
   const r4 = (v: number) => Math.round(v * 10000) / 10000
-  while (recording) {
+  while (recording && !(await checkStopped())) {
     const started = Date.now()
     try {
       // 마우스 위치와 화면을 동시에 받는다. 페이지 이동 중에도 이동을 멈추지 않게 page.evaluate 대신 CDP로 읽는다
@@ -93,6 +101,7 @@ const recorder = (async () => {
 
 try {
   for (const [index, step] of input.steps.entries()) {
+    if (await checkStopped()) break
     const startSec = sec()
     send({ type: 'step', index, startSec })
     log('action', describeStep(step))
@@ -106,6 +115,7 @@ try {
       failure = e instanceof StepFailure ? e : new StepFailure(String((e as Error)?.message ?? e).split('\n')[0])
       if ((await humanGate(page).catch(() => null)) === 'login') failure = new StepFailure(humanGateMessages.login, undefined, failure.message)
     }
+    if (await checkStopped()) break // 멈춘 실행은 스크린샷을 남기지 않는다
     const screenshot = `${index + 1}.png`
     await page.screenshot({ path: `${cfg.dir}/screenshots/${screenshot}` }).catch(() => {})
     send({ type: 'step', index, startSec, durationSec: Math.max(0.1, Math.round((sec() - startSec) * 10) / 10), result, screenshot })
