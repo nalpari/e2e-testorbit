@@ -4,11 +4,11 @@
 
 ## 현재 상태
 
-- **웹 화면(Next.js) + 이 PC에서 도는 로컬 서버(Node) + PocketBase**입니다. 화면은 Next가 띄우고, 가입·로그인은 PocketBase가, 프로젝트·실행 데이터는 아직 로컬 서버가 맡습니다(웹 + PocketBase 전환 1단계까지, `docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
+- **웹 화면(Next.js) + 이 PC에서 도는 로컬 서버(Node) + PocketBase**입니다. 화면은 Next가 띄우고, 가입·로그인과 프로젝트·테스트·멤버는 PocketBase가, 실행 데이터는 아직 로컬 서버가 맡습니다(웹 + PocketBase 전환 2단계까지, `docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). 2단계 동안 실행·전체 실행·원인 찾기는 동작하지 않습니다. 이 기능은 아직 로컬 서버를 부르는데, 로컬 서버는 PocketBase의 프로젝트를 모릅니다(3단계에서 연결). Windows 데스크톱 앱(Tauri)은 취소했습니다(아래 "데스크톱 앱").
 - 브라우저는 Ego 브라우저(ego lite, `ego-browser` CLI)의 기본 프로필을 씁니다. 로그인된 사이트도 그대로 쓰므로 실행 전에 단계를 꼭 검토하세요.
 - AI 단계 생성은 이 PC에 설치된 Claude Code CLI(`claude -p`)를 씁니다. API 키는 필요 없습니다.
 - 실행 기록은 `data/runs/<실행 id>/`에만 저장합니다(`run.json`, `frames/`, `screenshots/`). git에는 올라가지 않습니다.
-- 이메일·비밀번호로 가입하고 로그인합니다. 로그인하지 않으면 앱 화면(`/app/...`)에 들어가지 못하고 로그인 화면으로 갑니다. 프로젝트 공유(멤버), 클라우드, 결제는 아직 없습니다.
+- 이메일·비밀번호로 가입하고 로그인합니다. 로그인하지 않으면 앱 화면(`/app/...`)에 들어가지 못하고 로그인 화면으로 갑니다. 프로젝트 주인이 가입한 사람의 이메일로 멤버를 넣으면 그 사람도 같은 프로젝트와 테스트를 보고 고칩니다. 멤버가 아니면 아무것도 보이지 않습니다. 클라우드, 결제는 아직 없습니다.
 
 사용 편의 기능:
 
@@ -46,7 +46,7 @@ pnpm build; pnpm start     # 터미널 3: 화면 http://localhost:5180
 
 http://localhost:5180/signup 에서 가입하면 앱으로 들어갑니다. 화면은 `/api` 요청을 로컬 서버(4317)로 넘기고, 가입·로그인은 브라우저가 PocketBase(8090)와 직접 합니다.
 
-PocketBase 관리 화면(http://127.0.0.1:8090/_/)을 보려면 처음 `pnpm pb`를 켰을 때 터미널에 나오는 링크로 관리자 계정을 만들거나, `pocketbase\pocketbase.exe superuser upsert <이메일> <비밀번호> --dir pocketbase\pb_data`를 씁니다. 앱 기능에는 필요 없습니다. `pocketbase\pb_data`를 지우면 회원이 모두 사라지고 처음 상태가 됩니다.
+PocketBase 관리 화면(http://127.0.0.1:8090/_/)을 보려면 처음 `pnpm pb`를 켰을 때 터미널에 나오는 링크로 관리자 계정을 만들거나, `pocketbase\pocketbase.exe superuser upsert <이메일> <비밀번호> --dir pocketbase\pb_data`를 씁니다. 앱 기능에는 필요 없습니다. `pocketbase\pb_data`를 지우면 회원과 프로젝트·테스트가 모두 사라지고 처음 상태가 됩니다.
 
 화면을 고치면서 볼 때는 터미널 2에서 `pnpm build; pnpm start` 대신 `pnpm dev`(고치면 바로 반영)를 씁니다.
 
@@ -57,7 +57,7 @@ PocketBase 관리 화면(http://127.0.0.1:8090/_/)을 보려면 처음 `pnpm pb`
 | 명령 | 하는 일 |
 | --- | --- |
 | `pnpm pb:get` | PocketBase 0.43.1 받기. 이미 있으면 건너뜀 |
-| `pnpm pb` | PocketBase 띄우기. `pocketbase/pb_migrations`의 규칙 변경을 자동으로 적용 |
+| `pnpm pb` | PocketBase 띄우기. `pocketbase/pb_migrations`의 규칙 변경을 자동으로 적용하고 `pocketbase/pb_hooks`의 훅(멤버 넣기·빼기)을 읽음 |
 | `pnpm build` | 타입 검사(화면, 서버) 후 Next로 화면 빌드(`.next/`) |
 | `pnpm start` | 빌드한 화면을 http://localhost:5180 에 띄움 (로컬 서버는 따로 `pnpm server`) |
 | `pnpm typecheck` | 타입 검사만 |
@@ -114,9 +114,9 @@ Tauri 창이 같이 넣은 `node.exe`로 로컬 서버를 띄우고 그 주소�
 | `/` | 소개 페이지 | TestOrbit 설명. 모의 데모 실행이 재생됩니다. 로그인 없이 열립니다. |
 | `/login`, `/signup` | 로그인, 가입 | 이메일과 비밀번호. 로그인하면 원래 보려던 앱 화면(`?next=`)으로 돌아갑니다. |
 | `/app` | 프로젝트 목록 | 프로젝트 카드(테스트 수, 성공·실패 수, 마지막 실행). 새 프로젝트 만들기. |
-| `/app/projects/:pid` | 프로젝트 | 테스트 목록(번호, 마지막 결과, 단계 수), 줄 끝 화살표로 순서 바꾸기(전체 실행 차례). 전체 실행(순서대로 하나씩, 실패해도 계속, 멈추기)과 결과 요약. 지난 전체 실행과 비교해 새로 깨진 테스트와 다시 된 테스트를 표시. 프로젝트 설정(이름·주소·소스·공통 시작 단계, 주소를 바꾸면 테스트 주소도 따라감). 소스는 로컬 폴더나 GitHub 저장소(브랜치) 중 하나. 로컬 폴더는 주소가 `localhost`면 그 포트에서 실행 중인 서버의 실행 명령으로 찾아 칸을 미리 채운다(Windows, 저장은 확인 뒤). GitHub는 이 PC의 `gh` 로그인으로 그 브랜치 최신 커밋을 `data/repos`에 받아 읽는다(토큰 저장 없음). |
+| `/app/projects/:pid` | 프로젝트 | 테스트 목록(번호, 마지막 결과, 단계 수), 줄 끝 화살표로 순서 바꾸기(전체 실행 차례). 전체 실행(순서대로 하나씩, 실패해도 계속, 멈추기)과 결과 요약. 지난 전체 실행과 비교해 새로 깨진 테스트와 다시 된 테스트를 표시. 프로젝트 설정(이름·주소·GitHub 저장소·공통 시작 단계, 주소를 바꾸면 테스트 주소도 따라감)과 멤버(주인만 이메일로 넣고 빼기, 주인만 프로젝트 지우기). 저장소는 모양(`owner/repo`, 브랜치 이름)만 검사한다. 원인 찾기 때 이 PC의 `gh` 로그인으로 그 브랜치 최신 커밋을 `data/repos`에 받아 읽는다(토큰 저장 없음). |
 | `/app/projects/:pid/tests/new`, `…/:tid/edit` | 테스트 만들기·편집 | 이름, 시작 주소, "무엇을 테스트할까요?", AI 단계 생성, 단계 편집과 직접 작성, 저장. |
-| `/app/projects/:pid/tests/:tid` | 테스트 | 단계 목록, 이 테스트의 실행 기록, 실행·편집·삭제. |
+| `/app/projects/:pid/tests/:tid` | 테스트 | 마지막으로 고친 사람과 때, 단계 목록, 이 테스트의 실행 기록, 실행·편집·삭제. |
 | `/app/runs/:id/live` | 실행 화면 | 단계 진행 상황, 오른쪽 실시간 Ego 화면, 아래 로그 (SSE로 받음). |
 | `/app/runs/:id/result` | 실행 결과 | 성공/실패, 녹화 재생(플립북), 단계 타임라인, 실패 상세와 스크린샷, 다시 실행, HTML로 내보내기(단계·로그·스크린샷을 담은 파일 하나, 녹화는 빠짐). 실패했고 프로젝트에 소스(폴더나 GitHub)가 있으면 "원인 찾기": 이 PC의 Claude Code가 소스를 읽기만 하고(`--restricted`) 종류(앱이 깨짐/테스트가 옛 것)·원인·고칠 파일:줄·방법을 적어 줍니다. 소스는 고치지 않습니다. |
 | `/app/history` | 실행 기록 | `data/runs`의 실행 목록. 전체/성공/실패로 거르고, 전체 실행은 묶음 머리글 아래 모입니다. |
@@ -127,7 +127,7 @@ Tauri 창이 같이 넣은 `node.exe`로 로컬 서버를 띄우고 그 주소�
 ## 폴더 구조
 
 ```
-shared/               화면과 서버가 같이 쓰는 프로젝트·테스트·실행 기록 모양, 단계 검사, 위험 단어 검사
+shared/               화면과 서버가 같이 쓰는 프로젝트·테스트·실행 기록 모양, 단계 검사, 위험 단어 검사, 입력 검사(validate.ts), 예시 프로젝트(example.ts)
 server/
   index.ts            로컬 서버 (node:http): /api/status, /api/steps, /api/projects…(order, 설정), /api/runs, /api/runs/:id/analyze, SSE, 빌드된 화면
   analyze.ts          실패 원인 분석 (claude -p --restricted, 읽기 도구만)
@@ -140,12 +140,13 @@ server/
   tools.ts            준비물(ego-browser, claude, git) 설치 점검
   exports.ts          HTML 내보내기 저장(다운로드\TestOrbit)과 목록, 파일 이름 정리
   winshell.ts         파일 열기, 폴더에서 보기 (Windows 탐색기)
-  example.ts          예시 프로젝트(위키백과) 만들기
 pocketbase/
   pb_migrations/      컬렉션과 규칙 변경(JS 마이그레이션). pnpm pb가 켜질 때 적용
+  pb_hooks/           PocketBase 훅. members.pb.js: 주인이 이메일로 멤버 넣기·빼기
   paths.ts            PocketBase 버전, 받는 주소, sha256, 경로
   testServer.ts       권한 테스트용 임시 PocketBase 띄우기
-  users.test.ts       users 규칙 테스트
+  users.test.ts, projects.test.ts, members.test.ts  권한 테스트(회원, 프로젝트·테스트, 멤버 훅)
+  projectsDb.test.ts  화면의 데이터 모듈을 진짜 PocketBase에 붙여 확인
   pocketbase.exe, pb_data/  실행 파일과 데이터 — git 제외
 scripts/pb-get.ts     pnpm pb:get
 src/
@@ -153,10 +154,10 @@ src/
   app/                주소별 page.tsx (Next.js App Router). 모든 화면은 ClientOnly로 브라우저에서만 그린다
   screens/            화면별 컴포넌트
   components/         사이드바 레이아웃, 가상 화면, 실행 화면 본체, 작은 공용 부품
-  lib/                PocketBase 연결(pb.ts, 토큰은 localStorage에만 두고 만료 시각만 testorbit_auth 쿠키에), 로그인 검사(authGate.ts, 테스트 있음), 서버 호출, 재생 시각 계산(테스트 있음), 재생 시계, 요약 글, 녹화 단축키, 전체 실행 알림 문구, 준비물 목록(테스트 있음)
+  lib/                PocketBase 연결(pb.ts, 토큰은 localStorage에만 두고 만료 시각만 testorbit_auth 쿠키에), 프로젝트·테스트 읽고 쓰기(projectsDb.ts, 테스트 있음), PocketBase 오류 문구(pbErrors.ts), 로그인 검사(authGate.ts, 테스트 있음), 서버 호출, 재생 시각 계산(테스트 있음), 재생 시계, 요약 글, 녹화 단축키, 전체 실행 알림 문구, 준비물 목록(테스트 있음)
   mocks/data.ts       소개 페이지 데모용 모의 데이터
 src-tauri/            데스크톱 앱 껍데기 (node.exe로 서버를 띄우고 창에서 연다)
-data/                 프로젝트·테스트(projects.json), 전체 실행(batches.json), 실행 기록(runs/) — git 제외
+data/                 실행 기록(runs/), 예전 프로젝트·테스트(projects.json, 2단계부터 화면은 쓰지 않음), 전체 실행(batches.json) — git 제외
 ```
 
 참고: Ego는 화면 전송(`Page.startScreencast`)의 `Page.screencastFrameAck`를 막아서 프레임이 3장에서 멈춥니다. 그래서 실시간 화면은 CDP `Page.captureScreenshot`(JPEG)을 초당 약 4장 찍어 만듭니다.

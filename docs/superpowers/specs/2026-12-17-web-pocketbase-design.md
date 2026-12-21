@@ -126,6 +126,19 @@
 
 모든 컬렉션에는 PocketBase가 `id`, `created`, `updated`를 자동으로 붙인다. "멤버"는 그 프로젝트의 `members`에 든 회원이다. 주인도 `members`에 들어간다.
 
+**2단계에서 바꾼 것 (2026-12-21, 제 선택, 임시 PocketBase로 확인)** — 아래 원래 설계보다 이 표가 우선한다.
+
+| 원래 설계 | 바꾼 것 | 이유 |
+| --- | --- | --- |
+| `tests.sort` 숫자 + 순서 바꾸기 훅(트랜잭션) | `projects.testOrder`(테스트 id 배열, JSON) 하나를 고친다. 훅 없음 | 훅이 테스트마다 `sort`를 저장하면 PocketBase가 그 테스트의 `updated`를 바꾼다. 그러면 3단계의 "B가 12:03에 고쳤습니다" 확인이 순서만 바꾼 것도 고친 것으로 본다 |
+| 주인은 일반 수정으로 `members`를 바꿀 수 있다 | `owner`, `members`는 일반 수정으로 아무도 못 바꾼다. 넣기·빼기는 훅으로만(`DELETE /api/testorbit/projects/{id}/members/{userId}` 추가) | 주인이 실수로 자기를 빼면 프로젝트가 안 보이게 된다. 훅이 "주인은 못 뺌"을 한 곳에서 검사한다 |
+| (적혀 있지 않음) | 가입할 때 `emailVisibility: true`. 이미 있던 회원도 마이그레이션에서 `true`로 | PocketBase는 이 값이 false면 규칙으로 보이는 회원이어도 이메일을 숨긴다. 회원을 볼 수 있는 사람은 규칙상 같은 프로젝트 멤버뿐이다 |
+| `id`, `created`, `updated` 자동 | 새 컬렉션에 `created`, `updated`(autodate)를 직접 넣는다 | 마이그레이션 코드로 만들면 PocketBase가 자동으로 붙이지 않는다 |
+| 소스: GitHub 저장소 접근 가능한지 서버가 확인 | 2단계는 모양(`owner/repo`, 브랜치 이름)만 검사한다. 내 PC 폴더 칸은 없앤다 | 브라우저는 git을 못 부른다. 접근 확인과 내 PC 폴더는 3단계 실행 프로그램이 맡는다(§8) |
+
+- users 보기 규칙은 `@request.auth.id != '' && (id = @request.auth.id || projects_via_members.members.id ?= @request.auth.id)`. 앞의 로그인 검사가 없으면 로그인하지 않은 요청에 프로젝트가 없는 회원이 보인다(빈 값끼리 같다고 판단함, 1단계 권한 테스트가 잡음).
+- 규칙이 막을 때 PocketBase 응답: 만들기 400, 보기·고치기·지우기 404, 목록은 빈 결과. 화면은 404를 "이 프로젝트를 찾을 수 없거나 멤버가 아닙니다."로 보여 준다.
+
 ### users (기본 인증 컬렉션)
 - `email`, `password`, `name`(화면에 보일 이름, 선택)
 - 가입: 누구나(createRule 빈 값, 기본값)

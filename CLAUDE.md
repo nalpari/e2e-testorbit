@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-TestOrbit: you describe a web flow in Korean, Claude Code (`claude -p`) turns it into test steps, and the **Ego browser** (`ego-browser` CLI) runs them. A Next.js (App Router) UI talks to a local Node server on the same PC, and sign-up/login go to PocketBase 0.43.1 (stage 1 of the web + PocketBase migration; projects, tests and runs still live on the Node server until stage 2–3). The Windows desktop app (Tauri) is cancelled: it no longer builds since the Next migration, and `src-tauri/` is deleted in stage 5 of the web + PocketBase migration (`docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). All user-facing text is Korean. The target platform is Windows only: the server calls PowerShell, `explorer.exe` and `taskkill`.
+TestOrbit: you describe a web flow in Korean, Claude Code (`claude -p`) turns it into test steps, and the **Ego browser** (`ego-browser` CLI) runs them. A Next.js (App Router) UI talks to a local Node server on the same PC, and sign-up/login, projects, tests and members go to PocketBase 0.43.1 (stage 2 of the web + PocketBase migration). Runs still live on the Node server until stage 3. During stage 2 the run, batch and failure-analysis buttons call the Node server, which does not know PocketBase projects, so they fail; that is accepted until stage 3. The Windows desktop app (Tauri) is cancelled: it no longer builds since the Next migration, and `src-tauri/` is deleted in stage 5 of the web + PocketBase migration (`docs/superpowers/specs/2026-12-17-web-pocketbase-design.md`). All user-facing text is Korean. The target platform is Windows only: the server calls PowerShell, `explorer.exe` and `taskkill`.
 
 ## Commands
 
@@ -12,7 +12,7 @@ The package manager is pnpm (`packageManager` in `package.json`). `pnpm-lock.yam
 | --- | --- |
 | Install dependencies | `pnpm install` |
 | Download PocketBase 0.43.1 into `pocketbase/pocketbase.exe` (sha256-checked, skips if present) | `pnpm pb:get` |
-| PocketBase on 127.0.0.1:8090 (data `pocketbase/pb_data`, applies `pocketbase/pb_migrations` on start) | `pnpm pb` |
+| PocketBase on 127.0.0.1:8090 (data `pocketbase/pb_data`, applies `pocketbase/pb_migrations` on start, loads `pocketbase/pb_hooks`) | `pnpm pb` |
 | Typecheck, then build the UI with Next (`.next/`) | `pnpm build` |
 | Serve the built UI on :5180 (needs `pnpm build` first, and `pnpm server` for the API) | `pnpm start` |
 | Server only (Node runs the `.ts` files directly, no build step) | `pnpm server` (`PORT=4319 node server/index.ts` for another port) |
@@ -26,7 +26,7 @@ The package manager is pnpm (`packageManager` in `package.json`). `pnpm-lock.yam
 
 - Vitest (`vitest.config.ts`) skips `data/**` (cloned repos), `src-tauri/**` (the build copies `server/` into `target/`) and `.next/**`.
 - oxlint skips `site/assets/**`.
-- `pocketbase/users.test.ts` starts its own PocketBase in a temp dir on a free port (`pocketbase/testServer.ts`) and needs `pocketbase.exe`; it never touches `pocketbase/pb_data`. Add a permission test there whenever a collection rule changes.
+- `pocketbase/*.test.ts` (users, projects, members, projectsDb) start their own PocketBase in a temp dir on a free port (`pocketbase/testServer.ts`, with migrations and hooks) and need `pocketbase.exe`; they never touch `pocketbase/pb_data`. Add a permission test whenever a collection rule or hook changes.
 - Node 23.6+ is required (TypeScript type stripping). Imports use explicit `.ts` extensions.
 
 ## Architecture
@@ -37,7 +37,13 @@ The package manager is pnpm (`packageManager` in `package.json`). `pnpm-lock.yam
 - The browser talks to PocketBase directly through one SDK client, `pb` in `src/lib/pb.ts` (`pocketbase@0.29.0`, pinned). Its `authStore` (token) lives only in localStorage; every change writes just the token's `exp` (seconds) into the `testorbit_auth` cookie. Never put the token in a cookie: cookies ignore ports, so it would be sent to every localhost server, including the app under test. `pb.ts` also deletes the legacy `pb_auth` cookie.
 - `src/proxy.ts` (Next 16's renamed middleware) runs before `/app/:path*`, `/login`, `/signup`. It only reads the cookie and checks that `exp` is in the future (`hasValidAuthCookie` in `src/lib/authGate.ts`); it never calls PocketBase, and anyone can forge the cookie. Real authorization is PocketBase's collection rules. `next` after login is limited to `/app...` paths by `safeNext`.
 - `AppLayout` calls `authRefresh()` once on mount: a rejected token clears the store (and so the cookie) and the layout redirects to plain `/login` (no `next`, so re-login lands on `/app`); a network failure only shows a banner. It also redirects whenever `useAuthUser()` becomes null (logout, logout in another tab). Logout is just `pb.authStore.clear()`. Login/Signup forward to the app on mount if `pb.authStore.isValid`.
-- Rule changes go in `pocketbase/pb_migrations/*.js` (JS migrations, applied on `pnpm pb`), never only through the admin UI. `pocketbase.exe` and `pb_data/` are gitignored. PocketBase 0.43.1 is not on GitHub releases (repo archived at 0.40.6); the URL and sha256 are in `pocketbase/paths.ts`.
+- Rule changes go in `pocketbase/pb_migrations/*.js` (JS migrations, applied on `pnpm pb`), never only through the admin UI. Hooks are `pocketbase/pb_hooks/*.pb.js` (goja, no Node APIs; a handler cannot see variables declared outside it). `pocketbase.exe` and `pb_data/` are gitignored. PocketBase 0.43.1 is not on GitHub releases (repo archived at 0.40.6); the URL and sha256 are in `pocketbase/paths.ts`.
+
+**Projects, tests, members (PocketBase, stage 2):**
+- Screens never call PocketBase collections directly; they use `db` from `src/lib/pb.ts` (`createProjectsDb` in `src/lib/projectsDb.ts`), which returns the old `ProjectView` shape plus `owner`, `members` and each test's `updatedByName`. Show errors with `pbErrorMessage` (`src/lib/pbErrors.ts`). Inputs are checked before saving with `shared/validate.ts`, the same checks the Node server uses.
+- Rules (migration `1797811200_projects_tests.js`): only members see a project and its tests; rule-denied view/update/delete come back as 404, create as 400. `owner`/`members` cannot change through a normal update; only the hook `pb_hooks/members.pb.js` adds/removes members (owner only, owner cannot be removed). Writes must set `createdBy`/`updatedBy`/`setupUpdatedBy` to the caller. Users are visible only to themselves and co-members (`@request.auth.id != ''` guard, otherwise logged-out requests see users with no project).
+- Test order is `projects.testOrder` (array of test ids), not a field on each test, so reordering never bumps a test's `updated` (stage 3 asks "B changed this at 12:03, run anyway?"). `orderTests` drops stale ids and appends unknown tests by creation time.
+- New collections made in JS migrations get no `created`/`updated` unless they are declared as `autodate` fields.
 
 **Server security model (`server/index.ts`):**
 - `trusted(req)` (`server/trust.ts`) rejects every request whose Host is not localhost (DNS-rebinding guard). Requests proxied by Next arrive with Host `127.0.0.1:<port>` and the original Host in `x-forwarded-host`, so that header must be localhost too. Next itself binds to `localhost` (`-H localhost` in the `dev`/`start` scripts); its default `0.0.0.0` would expose `/api` to the LAN.
