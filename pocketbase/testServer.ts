@@ -12,8 +12,11 @@ import { PB_EXE, PB_MIGRATIONS } from './paths.ts'
 
 export interface TestPb {
   url: string
+  /** 슈퍼유저로 로그인한 클라이언트. 규칙을 거치지 않고 테스트 준비를 할 때 쓴다 */
+  superuser(): Promise<PocketBase>
   /** users 컬렉션 설정(슈퍼유저로 읽음). 규칙이 아닌 설정값을 확인할 때 쓴다 */
   usersCollection(): Promise<CollectionModel>
+
   stop(): Promise<void>
 }
 
@@ -67,12 +70,17 @@ export async function startTestPb(): Promise<TestPb> {
     await new Promise((r) => setTimeout(r, 100))
   }
 
+   const superuser = async () => {
+    const su = new PocketBase(url)
+    await su.collection('_superusers').authWithPassword(SU_EMAIL, SU_PASSWORD)
+    return su
+  }
+
   return {
     url,
+    superuser,
     async usersCollection() {
-      const su = new PocketBase(url)
-      await su.collection('_superusers').authWithPassword(SU_EMAIL, SU_PASSWORD)
-      return su.collections.getOne('users')
+      return (await superuser()).collections.getOne('users')
     },
     stop,
   }
@@ -81,7 +89,7 @@ export async function startTestPb(): Promise<TestPb> {
 /** 가입한 뒤 로그인까지 한 클라이언트 */
 export async function signUp(url: string, email: string, password = 'testpass1234'): Promise<PocketBase> {
   const pb = new PocketBase(url)
-  await pb.collection('users').create({ email, password, passwordConfirm: password })
+  await pb.collection('users').create({ email, password, passwordConfirm: password, emailVisibility: true })
   await pb.collection('users').authWithPassword(email, password)
   return pb
 }

@@ -140,7 +140,7 @@ Expected: 테스트 140개 통과(1단계 끝과 같음).
 | create | `@request.body.project.members.id ?= @request.auth.id && @request.body.createdBy = @request.auth.id && @request.body.updatedBy = @request.auth.id` |
 | update | `project.members.id ?= @request.auth.id && @request.body.updatedBy = @request.auth.id && @request.body.project:changed = false && @request.body.createdBy:changed = false` |
 
-**users 규칙**: list와 view를 `id = @request.auth.id || projects_via_members.members.id ?= @request.auth.id`로(나, 그리고 나와 같은 프로젝트에 있는 사람). projects를 만든 뒤에 바꾼다. 같은 마이그레이션에서 지금 있는 회원 모두 `emailVisibility = true`로 저장한다. down은 두 컬렉션을 지우고 users 규칙을 `id = @request.auth.id`로 되돌린다.
+**users 규칙**: list와 view를 `@request.auth.id != '' && (id = @request.auth.id || projects_via_members.members.id ?= @request.auth.id)`로(로그인했을 때만, 나 자신과 나와 같은 프로젝트에 있는 사람. 앞의 로그인 검사가 없으면 프로젝트가 없는 회원이 비로그인 요청에 보인다). projects를 만든 뒤에 바꾼다. 같은 마이그레이션에서 지금 있는 회원 모두 `emailVisibility = true`로 저장한다. down은 두 컬렉션을 지우고 users 규칙을 `id = @request.auth.id`로 되돌린다.
 
 - [ ] **Step 1: `testServer.ts`에 도우미 추가** — `superuser()`: 슈퍼유저로 로그인한 PocketBase 클라이언트를 돌려준다(`usersCollection()`도 이것을 쓰게). `signUp()`의 `create`에 `emailVisibility: true`를 넣는다(Task 4의 가입 화면과 같게).
 
