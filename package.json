@@ -8,7 +8,7 @@
     "dev": "next dev -H localhost -p 5180",
     "server": "node server/index.ts",
     "pb:get": "node scripts/pb-get.ts",
-    "pb": "pocketbase\\pocketbase.exe serve --dir pocketbase/pb_data --migrationsDir pocketbase/pb_migrations",
+    "pb": "pocketbase\\pocketbase.exe serve --dir pocketbase/pb_data --migrationsDir pocketbase/pb_migrations --hooksDir pocketbase/pb_hooks",
     "start": "next start -H localhost -p 5180",
     "build": "tsc -b && next build",
     "typecheck": "tsc -b",

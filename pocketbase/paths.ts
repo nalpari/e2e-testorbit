@@ -12,3 +12,5 @@ export const PB_SHA256 = '79083543857919f18bb53a946f1635393ddfa48d0d0d1914c43e6f
 export const PB_DIR = fileURLToPath(new URL('.', import.meta.url))
 export const PB_EXE = join(PB_DIR, 'pocketbase.exe')
 export const PB_MIGRATIONS = join(PB_DIR, 'pb_migrations')
+export const PB_HOOKS = join(PB_DIR, 'pb_hooks')
+

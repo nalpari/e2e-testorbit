@@ -8,7 +8,7 @@ import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import PocketBase, { type CollectionModel } from 'pocketbase'
-import { PB_EXE, PB_MIGRATIONS } from './paths.ts'
+import { PB_EXE, PB_HOOKS, PB_MIGRATIONS } from './paths.ts'
 
 export interface TestPb {
   url: string
@@ -38,10 +38,10 @@ function freePort(): Promise<number> {
 export async function startTestPb(): Promise<TestPb> {
   if (!existsSync(PB_EXE)) throw new Error('pocketbase.exe가 없습니다. 먼저 pnpm pb:get을 실행하세요.')
   const dir = await mkdtemp(join(tmpdir(), 'testorbit-pb-'))
-  execFileSync(PB_EXE, ['superuser', 'upsert', SU_EMAIL, SU_PASSWORD, '--dir', dir, '--migrationsDir', PB_MIGRATIONS], { stdio: 'ignore' })
+  execFileSync(PB_EXE, ['superuser', 'upsert', SU_EMAIL, SU_PASSWORD, '--dir', dir, '--migrationsDir', PB_MIGRATIONS, '--hooksDir', PB_HOOKS], { stdio: 'ignore' })
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
-  const child = spawn(PB_EXE, ['serve', '--http', `127.0.0.1:${port}`, '--dir', dir, '--migrationsDir', PB_MIGRATIONS, '--dev=false'], {
+  const child = spawn(PB_EXE, ['serve', '--http', `127.0.0.1:${port}`, '--dir', dir, '--migrationsDir', PB_MIGRATIONS, '--hooksDir', PB_HOOKS, '--dev=false'], {
     stdio: 'ignore',
   })
 
