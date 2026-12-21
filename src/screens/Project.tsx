@@ -1,42 +1,49 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import { batchChanges, type ProjectView, type TestSummary } from '../../shared/project.ts'
+import { stepsFingerprint } from '../../shared/fingerprint.ts'
+import { batchChanges, withSetup, type ProjectView, type TestSummary } from '../../shared/project.ts'
+import { findDangerWords } from '../../shared/steps.ts'
 import { CopyButton } from '../components/CopyButton'
 import { MembersPanel } from '../components/MembersPanel'
 import { ProjectSettingsForm } from '../components/ProjectSettingsForm'
 import { Crumb } from '../components/RunCrumb'
-import { DangerConfirm } from '../components/StepPreview'
+import { DangerConfirm, EditedConfirm } from '../components/StepPreview'
 import { btn } from '../components/styles'
 import { Loading, Panel, StatusBadge } from '../components/ui'
-import { api, type ApiError, type DangerItem } from '../lib/api'
+import type { DangerItem } from '../lib/api'
+import { projectBatch, startBatch, stopBatch, type PbBatch } from '../lib/batchesDb'
 import { db, pb } from '../lib/pb'
 import { pbErrorMessage } from '../lib/pbErrors'
 import { withLastRuns, type PbProjectView } from '../lib/projectsDb'
-import { listProjectRuns } from '../lib/runsDb'
-import { useServerStatus } from '../lib/serverStatus'
+import { editedByOther } from '../lib/runGuard'
+import { runnerBlock, useRunner } from '../lib/runner'
+import { listProjectRuns, myLastRunAt } from '../lib/runsDb'
 import { batchSummaryText } from '../lib/summary'
-import { BATCH_STARTED_EVENT } from '../lib/useBatchNotify'
 import { testState, type TestState } from '../lib/testState'
 import { useAuthUser } from '../lib/useAuthUser'
 
 const dateFmt = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const DISMISSED_KEY = 'testorbit.dismissedBatch'
 
-/** 프로젝트 + 테스트마다 마지막 실행. 실행 기록을 못 읽어도 프로젝트는 보여 준다 */
-async function fetchView(pid: string): Promise<PbProjectView> {
-  const [p, runs] = await Promise.all([db.getProject(pid), listProjectRuns(pb, pid).catch(() => [])])
-  return withLastRuns(p, runs)
+type View = PbProjectView & { batch?: PbBatch }
+
+/** 프로젝트 + 테스트마다 마지막 실행 + 가장 최근 전체 실행(직전 비교 포함). 실행 기록을 못 읽어도 프로젝트는 보여 준다 */
+async function fetchView(pid: string): Promise<View> {
+  const [p, runs, batch] = await Promise.all([db.getProject(pid), listProjectRuns(pb, pid).catch(() => []), projectBatch(pb, pid).catch(() => undefined)])
+  return { ...withLastRuns(p, runs), batch }
 }
 
 export function Project() {
   const pid = useParams<{ pid: string }>().pid ?? ''
   const router = useRouter()
   const me = useAuthUser()?.id ?? ''
-  const status = useServerStatus()
-  const [view, setView] = useState<PbProjectView | null>(null)
+  // 전체 실행은 내 PC 실행 프로그램(Ego)이 한다. 꺼져 있거나 Ego가 없으면 버튼을 잠그고 이유를 보인다
+  const block = runnerBlock(useRunner(), 'ego')
+  const [view, setView] = useState<View | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [danger, setDanger] = useState<DangerItem[] | null>(null)
+  const [edited, setEdited] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISSED_KEY))
@@ -66,27 +73,51 @@ export function Project() {
     }
   }, [pid, active])
 
-  async function runAll(confirmed = false) {
-    setStarting(true)
+  /**
+   * 전체 실행. 차례로 확인한다: 다른 멤버가 고친 뒤 내가 아직 안 돌린 테스트들(한 창에 모아) → 위험 단어 테스트들 → 시작.
+   * confirmedDanger: 위험 단어 확인 창에서 눌렀나. editOk: 다른 멤버가 고쳤다는 확인 창을 이미 넘겼나
+   */
+  async function runAll(confirmedDanger = false, editOk = false) {
+    if (!view) return
+    if (block) return setNotice(block)
     setNotice(null)
-    // 끝났을 때 알림을 띄울 수 있게 미리 허락을 받는다(앱에서는 바로 허용된다)
+    if (!editOk) {
+      const titles: string[] = []
+      for (const t of view.tests) {
+        const lastRun = await myLastRunAt(pb, t.id, me).catch(() => undefined)
+        if (editedByOther({ me, members: view.members, test: t, setup: { by: view.setupUpdatedBy, at: view.setupUpdatedAt }, myLastRunAt: lastRun })) titles.push(t.title)
+      }
+      if (titles.length) return setEdited(`다른 멤버가 고친 뒤 내가 아직 돌리지 않은 테스트가 있습니다: ${titles.join(', ')}. 전체 실행할까요?`)
+    }
+    setEdited(null)
+    const stepsOf = (t: TestSummary) => withSetup(view.setupSteps, t.steps)
+    const risky = view.tests.flatMap((t) => {
+      const words = findDangerWords(stepsOf(t))
+      return words.length ? [{ testId: t.id, title: t.title, words }] : []
+    })
+    if (risky.length && !confirmedDanger) return setDanger(risky)
+    setDanger(null)
+    setStarting(true)
+    // 끝났을 때 알림을 띄울 수 있게 미리 허락을 받는다
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission()
     try {
-      await api(`/projects/${pid}/run-all`, { confirmDanger: confirmed })
-      window.dispatchEvent(new Event(BATCH_STARTED_EVENT))
-      setDanger(null)
+      await startBatch(pb, {
+        projectId: pid,
+        testIds: view.tests.map((t) => t.id),
+        fingerprints: Object.fromEntries(view.tests.map((t) => [t.id, stepsFingerprint(stepsOf(t))])),
+        confirmDanger: confirmedDanger,
+      })
       setView(await fetchView(pid))
     } catch (e) {
-      const err = e as ApiError
-      if (err.danger) setDanger(err.danger)
-      else setNotice(err.message)
+      setNotice(pbErrorMessage(e)) // 다른 멤버가 돌리는 중이면 "○○ 님이 전체 실행 중입니다."
     } finally {
       setStarting(false)
     }
   }
 
   async function stop() {
-    await api(`/projects/${pid}/stop`, {}).catch((e: Error) => setNotice(e.message))
+    if (!batch) return
+    await stopBatch(pb, batch.id).catch((e: unknown) => setNotice(pbErrorMessage(e)))
     setView(await fetchView(pid).catch(() => view))
   }
 
@@ -105,7 +136,6 @@ export function Project() {
   if (error) return <p role="alert" className="text-body text-fail">{error}</p>
   if (!view) return <Loading>프로젝트를 불러오는 중입니다.</Loading>
 
-  const egoReady = status !== null && status !== 'offline' && !!status.ego
   const queued = batchRunning ? new Set(batch.testIds.filter((id) => id !== batch.current && !batch.results.some((r) => r.testId === id))) : undefined
   const showSummary = batch && !batchRunning && dismissed !== batch.id
   // 직전 전체 실행에선 됐는데 이번에 깨진 테스트의 실행 id. 그 뒤에 다시 돌렸으면 표시하지 않는다
@@ -123,9 +153,14 @@ export function Project() {
           {batchRunning ? (
             <>
               <BatchProgress batch={batch} />
-              <button type="button" className={btn.secondary} onClick={stop}>
-                멈추기
-              </button>
+              {/* 멈추기는 돌린 사람에게만. 다른 멤버에게는 누가 돌리는지 보인다 */}
+              {batch.requestedBy === me ? (
+                <button type="button" className={btn.secondary} onClick={stop}>
+                  멈추기
+                </button>
+              ) : (
+                <span className="text-meta whitespace-nowrap text-ink-2">{batch.requestedByName ?? '다른 멤버'} 님이 전체 실행 중</span>
+              )}
             </>
           ) : (
             <>
@@ -135,7 +170,7 @@ export function Project() {
               <Link href={`/app/projects/${pid}/tests/new`} className={btn.secondary}>
                 테스트 추가
               </Link>
-              <button type="button" className={btn.primary} disabled={!egoReady || view.tests.length === 0 || starting || !!runningId} onClick={() => runAll()}>
+              <button type="button" className={btn.primary} disabled={!!block || view.tests.length === 0 || starting || !!runningId} onClick={() => runAll()}>
                 {starting ? '시작하는 중…' : '전체 실행'}
               </button>
             </>
@@ -143,12 +178,18 @@ export function Project() {
         </div>
       </div>
 
+      {block && !batchRunning && !notice && (
+        <p role="status" className="text-meta text-sun">
+          {block}
+        </p>
+      )}
       {notice && (
         <p role="alert" className="rounded-xl border border-fail/40 bg-fail/10 px-4 py-3 text-body text-ink">
           {notice}
         </p>
       )}
-      {danger && <DangerConfirm items={danger} onConfirm={() => runAll(true)} onCancel={() => setDanger(null)} starting={starting} />}
+      {edited && <EditedConfirm message={edited} onConfirm={() => runAll(false, true)} onCancel={() => setEdited(null)} starting={starting} />}
+      {danger && <DangerConfirm items={danger} onConfirm={() => runAll(true, true)} onCancel={() => setDanger(null)} starting={starting} />}
       {showSummary && (
         <BatchSummary
           batch={batch}
