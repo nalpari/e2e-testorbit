@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { readConfig, writeConfig, type RunnerConfig } from './config.ts'
-import { needsLogin } from './login.ts'
+import { needsLogin, normalizePbUrl } from './login.ts'
 
 describe('runner.json', () => {
   let dir: string
@@ -35,4 +35,17 @@ describe('needsLogin', () => {
   it.each([[401], [403], [404]])('%i → 다시 로그인', (status) => expect(needsLogin({ status })).toBe(true))
   it.each([[0], [500]])('%i → 로그인 문제가 아님', (status) => expect(needsLogin({ status })).toBe(false))
   it('그 밖의 오류 → false', () => expect(needsLogin(new Error('x'))).toBe(false))
+})
+
+describe('normalizePbUrl', () => {
+  it('뒤에 붙은 경로와 빈칸을 떼고 주소만 남긴다', () => {
+    expect(normalizePbUrl(' http://127.0.0.1:8090/_/ ')).toBe('http://127.0.0.1:8090')
+    expect(normalizePbUrl('http://127.0.0.1:8090/')).toBe('http://127.0.0.1:8090')
+    expect(normalizePbUrl('https://pb.example.com')).toBe('https://pb.example.com')
+  })
+  it('모양이 틀리면 null', () => {
+    expect(normalizePbUrl('http://127.0.0.1.8090')).toBeNull() // 쌍점 대신 점
+    expect(normalizePbUrl('127.0.0.1:8090')).toBeNull() // http:// 없음
+    expect(normalizePbUrl('그냥 글자')).toBeNull()
+  })
 })
