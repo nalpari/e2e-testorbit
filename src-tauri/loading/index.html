@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TestOrbit</title>
+    <style>
+      body { margin: 0; height: 100vh; display: grid; place-items: center; background: #10151a; color: #b4c0cc; font: 15px/1.6 system-ui, 'Malgun Gothic', sans-serif; }
+      .failed { display: none; color: #ffb4ab; }
+      body[data-state='failed'] .failed { display: block; }
+      body[data-state='failed'] .loading { display: none; }
+    </style>
+  </head>
+  <body>
+    <p class="loading" role="status">TestOrbit을 켜는 중입니다…</p>
+    <p class="failed" role="alert">로컬 서버를 켜지 못했습니다. 앱을 닫고 다시 켜 보세요.</p>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 // 원격 브라우저 창처럼 보이는 "가상 화면".
-// 지금은 모의 쇼핑몰 페이지를 직접 그린다. 실제 앱에서는 Playwright가 보내는 화면 프레임(이미지)으로 바꾼다.
+// 실제 실행은 Ego가 보낸 화면 이미지(image)를, 소개 페이지는 직접 그린 모의 쇼핑몰(frame)을 보여 준다.
 import type { ReactNode } from 'react'
 import type { FrameId } from '../types'
 import { ScaledFrame } from './ui'
@@ -9,46 +9,99 @@ export const SCREEN_H = 625
 
 interface Props {
   url: string
-  frame: FrameId
+  /** 소개 페이지의 모의 화면 */
+  frame?: FrameId
+  /** 실제 화면 이미지 주소 (Ego 녹화 프레임이나 단계 스크린샷) */
+  image?: string
   /** 클릭 표시를 그릴 논리 좌표. 없으면 표시하지 않음 */
   click?: { x: number; y: number }
-  /** 화면 위에 겹칠 배지 등 (REC 표시) */
-  overlay?: ReactNode
+  /** 주소창 오른쪽에 둘 배지 (REC, 녹화 재생). 화면 내용을 가리지 않게 창 테두리에 둔다 */
+  badge?: ReactNode
+  /** 실제 화면 위 마우스 위치(화면 비율 0~1) */
+  pointer?: { x: number; y: number }
+  /** 방금 누른 곳(화면 비율). key가 바뀌면 "클릭!" 표시가 다시 뜬다 */
+  pointerClick?: { x: number; y: number; key: string }
+  /** 방금 누른 키(예: Enter). id가 바뀌면 "Enter!" 표시가 다시 뜬다 */
+  keyPress?: { key: string; id: string }
 }
 
-export function VirtualScreen({ url, frame, click, overlay }: Props) {
+/** "클릭!"·"Enter!" 표시 모양 */
+const actionBadge = 'click-label pointer-events-none absolute rounded-full bg-sun px-2 py-0.5 text-[12px] leading-4 font-semibold whitespace-nowrap text-void shadow-[0_2px_8px_rgb(0_0_0/0.45)]'
+
+export function VirtualScreen({ url, frame, image, click, badge, pointer, pointerClick, keyPress }: Props) {
   return (
-    <div className="overflow-hidden rounded-xl border border-line-strong bg-deck shadow-[0_24px_60px_rgb(0_0_0/0.45)]">
-      <div className="flex h-10 items-center gap-3 border-b border-line px-3">
+    <div className="overflow-hidden rounded-2xl border border-line bg-deck">
+      <div className="flex h-11 items-center gap-3 border-b border-line bg-raised px-3">
         <div className="flex gap-1.5" aria-hidden="true">
-          <span className="size-2.5 rounded-full bg-ink/15" />
-          <span className="size-2.5 rounded-full bg-ink/15" />
-          <span className="size-2.5 rounded-full bg-ink/15" />
+          <span className="size-2.5 rounded-full bg-line" />
+          <span className="size-2.5 rounded-full bg-line" />
+          <span className="size-2.5 rounded-full bg-line" />
         </div>
-        <div className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md bg-void/70 px-3 text-[13px] text-ink-2">
+        <div className="flex h-7 min-w-0 items-center gap-2 rounded-lg border border-line bg-deck px-2.5 text-meta text-ink-2">
           <svg viewBox="0 0 16 16" className="size-3.5 shrink-0 text-mute" aria-hidden="true">
             <path d="M5 7V5a3 3 0 0 1 6 0v2M4 7h8v6H4z" fill="none" stroke="currentColor" strokeWidth="1.3" />
           </svg>
-          <span className="truncate font-mono text-[12px]">{url}</span>
+          <span className="truncate font-mono text-caption">{url}</span>
         </div>
+        <span className="flex-1" />
+        {badge}
       </div>
       <div className="relative">
-        <ScaledFrame width={SCREEN_W} height={SCREEN_H}>
-          <div key={frame} className="frame-in absolute inset-0">
-            <MockStorePage frame={frame} />
+        {/* 실제 화면은 Ego 창 비율 그대로 전체를 보여 준다(고정 틀에 맞추면 좌우가 잘린다) */}
+        {image ? (
+          // 마우스 표시가 이미지와 같은 상자를 쓰도록 이미지 크기에 딱 맞춘다(전체 화면에서도)
+          <div className="relative mx-auto w-fit max-w-full">
+            <img src={image} alt="" className="block h-auto w-full" />
+            {/* 누른 자리는 커서 끝이 가리키고, 글자는 누른 버튼을 가리지 않게 화살표 오른쪽 아래에. 화면 아래 끝 근처면 잘리지 않게 위로 */}
+            {pointerClick && (
+              <span key={pointerClick.key} className={`${actionBadge} ${pointerClick.y > 0.85 ? '-mt-10' : 'mt-4'} ml-4`} style={{ left: `${pointerClick.x * 100}%`, top: `${pointerClick.y * 100}%` }} aria-hidden="true">
+                클릭!
+              </span>
+            )}
+            {/* 키에는 화면 위치가 없으니 커서 옆에, 커서를 모르면 화면 아래 가운데에 */}
+            {keyPress && (
+              <span
+                key={keyPress.id}
+                className={`${actionBadge} ${pointer ? 'mt-4 ml-4' : 'bottom-4 left-1/2 -translate-x-1/2'}`}
+                style={pointer ? { left: `${pointer.x * 100}%`, top: `${pointer.y * 100}%` } : undefined}
+                aria-hidden="true"
+              >
+                {keyPress.key}!
+              </span>
+            )}
+            {pointer && (
+              <div
+                className="pointer-events-none absolute transition-[left,top] duration-100 ease-linear motion-reduce:transition-none"
+                style={{ left: `${pointer.x * 100}%`, top: `${pointer.y * 100}%` }}
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 16 22" className="relative h-[22px] w-4 drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)]">
+                  <path d="M1 1v17l4.4-4.2 3 6.7 2.7-1.2-3-6.6H14z" fill="#fff" stroke="#10151a" strokeWidth="1.3" strokeLinejoin="round" />
+                </svg>
+              </div>
+            )}
           </div>
-          {click && (
-            <div
-              key={`${click.x}-${click.y}`}
-              className="click-ring absolute size-14"
-              style={{ left: click.x - 28, top: click.y - 28 }}
-              aria-hidden="true"
-            >
-              <span className="absolute inset-[22px] rounded-full bg-sun shadow-[0_0_14px_var(--color-sun)]" />
-            </div>
-          )}
-        </ScaledFrame>
-        {overlay}
+        ) : (
+          <ScaledFrame width={SCREEN_W} height={SCREEN_H}>
+            {frame ? (
+              <div key={frame} className="frame-in absolute inset-0">
+                <MockStorePage frame={frame} />
+              </div>
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center text-[22px] text-mute">브라우저 화면을 기다리고 있습니다.</div>
+            )}
+            {click && (
+              <div
+                key={`${click.x}-${click.y}`}
+                className="click-ring absolute size-14"
+                style={{ left: click.x - 28, top: click.y - 28 }}
+                aria-hidden="true"
+              >
+                <span className="absolute inset-[22px] rounded-full bg-sun shadow-[0_0_14px_var(--color-sun)]" />
+              </div>
+            )}
+          </ScaledFrame>
+        )}
       </div>
     </div>
   )

@@ -6,11 +6,11 @@
 
 web
 
-(Vite + React 웹 화면으로 만들고, 나중에 Electron으로 감싸 Windows 데스크톱 앱으로 배포한다.)
+(지금은 웹 화면 + 이 PC의 로컬 서버. 나중에 Electron으로 감싸 Windows 데스크톱 앱으로 배포한다.)
 
 ## Stack
 
-Vite, React, TypeScript, Tailwind CSS v4, react-router(해시 라우터), Playwright(예정), Claude API(예정), Electron(예정).
+Vite, React, TypeScript, Tailwind CSS v4, react-router(해시 라우터), 로컬 서버(Node.js + TypeScript, node:http), Ego 브라우저(ego-browser), Claude Code CLI(`claude -p`), Electron(예정).
 
 ## Users
 
@@ -18,7 +18,9 @@ Vite, React, TypeScript, Tailwind CSS v4, react-router(해시 라우터), Playwr
 
 ## Product Purpose
 
-사용자가 대상 URL과 확인할 내용을 한국어 문장으로 적으면 Claude가 테스트 단계를 만들고, Playwright가 브라우저(Chrome, Edge)에서 실행한다. 실행 중에는 가상 화면으로 진행을 보여 주고, 끝나면 녹화, 단계 타임라인, 실패 원인 분석을 보여 준다.
+사용자가 대상 URL과 확인할 내용을 한국어 문장으로 적으면 Claude가 테스트 단계를 만들고, Ego 브라우저에서 실행한다. 실행 중에는 가상 화면에 실제 화면을 실시간으로 보여 주고, 끝나면 녹화 재생, 단계 타임라인, 실패 단계와 스크린샷을 보여 준다. 실패하면 "원인 찾기"로 이 PC의 Claude Code가 프로젝트의 소스(이 PC의 폴더나 GitHub 저장소의 브랜치)를 읽기만 하고 원인·고칠 파일:줄·고치는 법을 적어 준다(소스 수정은 하지 않는다). 용도: 개발자가 현업(UAT) 테스트에 넘기기 직전에 프로젝트를 전체 실행해 깨진 것을 잡는다.
+
+테스트는 프로젝트(사이트 하나) 안에 모은다. 프로젝트 화면은 테스트 목록이다(번호, 마지막 결과, 단계 수). "전체 실행"은 프로젝트의 테스트를 순서대로 하나씩 돌린다(실패해도 계속, 멈추기 가능). 끝나면 직전 전체 실행과 비교해 새로 깨진 테스트를 따로 보인다. 프로젝트에 공통 시작 단계(로그인 등)를 두면 모든 테스트 앞에 먼저 실행한다. 실행 결과는 HTML 파일 하나로 내보내 다른 사람에게 넘길 수 있다.
 
 ## Positioning
 
@@ -30,13 +32,14 @@ Vite, React, TypeScript, Tailwind CSS v4, react-router(해시 라우터), Playwr
 
 ## Capabilities and Constraints
 
-- 지금은 화면 시안 단계: 모든 데이터는 `src/mocks/data.ts`의 모의 데이터.
-- API 키는 나중에 이 PC의 보안 저장소에 보관한다. 지금은 저장하지 않는다.
-- 녹화 영상과 Trace는 아직 없다. 플레이어와 버튼은 모의 동작이다.
+- 첫 실제 버전: 로컬 서버가 Ego 브라우저로 단계를 실행하고, 기록을 `data/runs`에 저장한다. 모의 데이터는 소개 페이지 데모에만 쓴다.
+- API 키를 쓰지 않는다. AI 단계 생성은 이 PC의 Claude Code CLI(`claude -p`)로 한다.
+- 녹화는 화면 프레임(JPEG)을 시각과 함께 저장해 플립북처럼 재생한다. mp4와 Trace는 없다.
+- 계정, 클라우드, 결제, 팀 기능은 없다.
 
 ## Brand Commitments
 
-- 이름 TestOrbit에 맞는 우주 분위기(궤도, 별빛, 깊은 우주, 은은한 빛). 단, 작업 도구이므로 차분하고 읽기 쉬워야 한다.
+- 작업 도구이므로 장식 없이 차분하고 읽기 쉬워야 한다. 우주 분위기는 로고와 소개 페이지에만 둔다(2026-12-15: 앱 안의 태양계 화면은 멋으로만 보여 뺐다).
 - 어두운 테마, 또렷한 한국어 글자, 절제된 움직임.
 - 분위기 참고: SpaceX, Apple, Tesla 웹사이트의 느낌(검은 바탕, 큰 화면, 절제된 글자, 넉넉한 여백, 적지만 분명한 강조). 코드, 문구, 로고, 사진, 대표 효과는 가져오지 않는다.
 

@@ -25,3 +25,20 @@ dist-ssr
 
 # 디자인 검사 도구(taste 스킬)의 작업 폴더
 .taste-skill/
+
+# 실행 기록(녹화·스크린샷)은 이 PC에만 둔다
+data/
+
+# 데스크톱 앱 빌드 결과물과 같이 넣는 node.exe
+src-tauri/target/
+src-tauri/gen/
+src-tauri/bin/
+
+# Next.js 빌드 결과물과 자동 생성 타입 파일
+/.next/
+next-env.d.ts
+
+# PocketBase 실행 파일과 데이터는 각자 PC에만 둔다
+pocketbase/pocketbase.exe
+pocketbase/pb_data/
+pocketbase/*.zip

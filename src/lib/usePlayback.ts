@@ -7,13 +7,14 @@ import { useEffect, useState } from 'react'
 export function usePlayback(total: number, { autoplay = false, loop = false } = {}) {
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(autoplay)
+  const [rate, setRate] = useState(1) // 재생 속도 배수
 
   useEffect(() => {
     if (!playing) return
     let last = performance.now()
     const id = setInterval(() => {
       const now = performance.now()
-      const dt = (now - last) / 1000
+      const dt = ((now - last) / 1000) * rate
       last = now
       setT((prev) => {
         const next = prev + dt
@@ -24,12 +25,12 @@ export function usePlayback(total: number, { autoplay = false, loop = false } = 
       })
     }, 100)
     return () => clearInterval(id)
-  }, [playing, total, loop])
+  }, [playing, total, loop, rate])
 
   function toggle() {
     if (!playing && t >= total) setT(0)
     setPlaying(!playing)
   }
 
-  return { t, playing, toggle, seek: setT, done: t >= total }
+  return { t, playing, toggle, seek: setT, done: t >= total, rate, setRate }
 }
